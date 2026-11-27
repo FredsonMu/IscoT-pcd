@@ -11,7 +11,7 @@ package iscot.client;
  *                  CELSO, 1.ª CLASSE DAS FASES 4 E 5
  *   Revisor:       Fredson
  *   Fase:          4 (Passos 1 a 4) e 5 (Passos 5 a 8)
- *   Precisa de:    F8 (RegistrationReplyEvent, do Fredson); o contrato do Ponto 0.
+ *   Precisa de:    o contrato do Ponto 0 (ordem dos streams; o RegistrationEvent é o primeiro objeto).
  *                  Pode começar antes de o servidor estar pronto, a contar com o contrato.
  *   Quem espera:   os 8 aparelhos.
  * ==================================================================================
@@ -39,10 +39,12 @@ package iscot.client;
  *       outro: DEADLOCK. É o contrato do Ponto 0; o ClientHandler (Fredson) faz o mesmo.
  *
  *   Passo 3 · Registar
- *     Lógica sugerida: enviar o RegistrationEvent (tipo do aparelho + área) e ler a resposta
- *       (RegistrationReplyEvent). Se aceite, guardar o id. Se recusado, mostrar o motivo e terminar.
+ *     Lógica sugerida: logo a seguir a criar os streams, enviar o RegistrationEvent (tipo do aparelho
+ *       + área). O servidor NÃO responde: o enunciado (2.1) só prevê o pedido. O id é criado e guardado
+ *       pelo servidor. Se o tipo for recusado, o servidor fecha a ligação, e o aparelho dá por isso na
+ *       leitura ou escrita seguinte (ver o Passo 8).
  *     Porquê: sem registo o servidor não sabe quem é o aparelho.
- *     Liga-se a: RegistrationEvent (C4, Celso); RegistrationReplyEvent (F8, Fredson).
+ *     Liga-se a: RegistrationEvent (C4, Celso); ClientHandler (Fredson).
  *
  *   Passo 4 · Os 8 aparelhos registam-se (C8)
  *     Lógica sugerida: em cada main, logo a seguir a ler a área, criar a BrokerConnection e registar.
@@ -90,7 +92,8 @@ package iscot.client;
  *        repetido nos aparelhos.
  *
  * PRONTA QUANDO
- *   Fase 4: os 8 aparelhos registam-se com ids diferentes; sem servidor dá uma mensagem clara.
+ *   Fase 4: o servidor regista os 8 aparelhos com ids diferentes (na consola do servidor); sem
+ *   servidor dá uma mensagem clara.
  *   Fase 5: o sensor envia (aparece na consola do servidor) e as lâmpadas aplicam as ordens do cliente
  *   de teste, sem ordens simuladas.
  */

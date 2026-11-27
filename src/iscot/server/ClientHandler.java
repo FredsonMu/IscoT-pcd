@@ -11,7 +11,7 @@ package iscot.server;
  *                  FREDSON, 3.ª CLASSE DAS FASES 4 E 5
  *   Revisor:       Celso
  *   Fase:          4 (Passos 1 a 4) e 5 (Passos 5 a 8)
- *   Precisa de:    F8 (RegistrationReplyEvent), F9 (Server: ids e lista de clientes).
+ *   Precisa de:    F9 (Server: ids e lista de clientes); RegistrationEvent (já na main).
  *   Quem espera:   Celso, para o Ponto 1 (registo) e o Ponto 2 (troca de eventos).
  * ==================================================================================
  *
@@ -42,10 +42,12 @@ package iscot.server;
  *       "pode ser ignorado": tratamo-lo como tipo que não existe.
  *     Liga-se a: RegistrationEvent (Celso, C4); Server (ids).
  *
- *   Passo 4 · Responder
- *     Lógica sugerida: se for válido, pedir o id ao Server, entrar na lista de clientes e responder
- *       "aceite" com o id. Se não, responder "recusado" com o motivo e fechar o socket.
- *     Porquê: o cliente fica a saber o seu id; um cliente recusado não fica a ocupar uma thread.
+ *   Passo 4 · Registar ou recusar
+ *     Lógica sugerida: se for válido, pedir o id ao Server, entrar na lista de clientes e escrever na
+ *       consola do servidor. Se não, escrever o motivo na consola e fechar o socket.
+ *     Porquê: o enunciado (2.1) diz que o servidor cria o id, não que o envia ao cliente; e que a
+ *       ligação é recusada, por isso recusar é fechar a ligação. Um cliente recusado não fica a ocupar
+ *       uma thread.
  *     Log sugerido: "[LivingRoom-ACTUATOR-3] registado" / "registo recusado: tipo DWC".
  *
  * ---------------------------------------------------------------------------------- FASE 5

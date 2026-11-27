@@ -9,7 +9,7 @@ package iscot.server;
  *   Revisor:       Celso
  *   Fase:          4 (servidor e ligação inicial)
  *   Etapa:         1
- *   Precisa de:    F8 (RegistrationReplyEvent); ClientHandler (F10), que se faz em paralelo.
+ *   Precisa de:    ClientHandler (F10), que se faz em paralelo.
  *   Quem espera:   Celso, para testar a BrokerConnection contra um servidor a sério.
  * ==================================================================================
  *
