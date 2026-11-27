@@ -1,5 +1,9 @@
 package iscot.server;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.Socket;
+
 /**
  * ClientHandler — a thread do servidor dedicada a um cliente: regista-o, lê os seus eventos e envia-lhe
  * o que for preciso.
@@ -96,5 +100,38 @@ package iscot.server;
  *   Fase 4: aceita e recusa registos corretamente, com o log certo. Fase 5: recebe os eventos de cada
  *   cliente, reencaminha as ordens e sobrevive a um cliente que fecha a janela.
  */
-public class ClientHandler {
+public class ClientHandler extends Thread {
+
+    private final Socket socket;
+    private final Server server;
+
+    /** Passo 1: cada handler recebe o socket do seu cliente e o Server (para os ids, no Passo 4). */
+    public ClientHandler(Socket socket, Server server) {
+        super("handler-" + socket.getPort());
+        this.socket = socket;
+        this.server = server;
+    }
+
+    /**
+     * PROVISÓRIO (até ao F10): só prova que cada cliente tem a sua thread. Fica bloqueado à espera de
+     * dados do cliente; quando ele fecha a ligação, read() devolve -1 e a thread termina.
+     */
+    @Override
+    public void run() {
+        System.out.println("[" + getName() + "] a atender " + socket.getRemoteSocketAddress());
+        try (InputStream in = socket.getInputStream()) {
+            while (in.read() != -1) {
+                // ainda ignoramos o que chega: o registo é o F10
+            }
+        } catch (IOException e) {
+            // a ligação caiu: tratamos como um fim normal
+        } finally {
+            try {
+                socket.close();
+            } catch (IOException e) {
+                // já estava fechado
+            }
+            System.out.println("[" + getName() + "] cliente desligou-se");
+        }
+    }
 }

@@ -1,5 +1,13 @@
 package iscot.server;
 
+import java.io.IOException;
+import java.net.BindException;
+import java.net.ServerSocket;
+import java.net.Socket;
+
+import iscot.enums.Areas;
+import iscot.enums.Type;
+
 /**
  * Server — o programa do servidor IscoT: aceita as ligações e dá a cada cliente a sua thread.
  *
@@ -74,4 +82,61 @@ package iscot.server;
  *   Fase 6: ganha o TopicManager (os tópicos), e o reencaminhamento direto da fase 5 sai.
  */
 public class Server {
+
+    /** O porto onde o servidor escuta (o mesmo que os clientes recebem em args[1]). */
+    private final int port;
+
+    /** O número do próximo id. Partilhado por todos os ClientHandler: só se mexe com o cadeado do Server. */
+    private int nextNumber = 1;
+
+    public Server(int port) {
+        this.port = port;
+    }
+
+    /** Passos 2 e 3: fica à escuta e, por cada ligação, cria e arranca uma thread nova. Nunca termina. */
+    public void serve() throws IOException {
+        try (ServerSocket serverSocket = new ServerSocket(port)) {
+            System.out.println("[servidor] à escuta no porto " + port);
+            while (true) {
+                Socket socket = serverSocket.accept();
+                System.out.println("[servidor] nova ligação de " + socket.getRemoteSocketAddress());
+                new ClientHandler(socket, this).start();
+            }
+        }
+    }
+
+    /**
+     * Passo 4: devolve um id único em todo o sistema, por exemplo "LivingRoom-ACTUATOR-3".
+     * synchronized porque vários ClientHandler (várias threads) podem pedir um id ao mesmo tempo.
+     */
+    public synchronized String nextDeviceId(Areas area, Type type) {
+        return area + "-" + type + "-" + nextNumber++;
+    }
+
+    /** Passo 1: lê o porto dos argumentos e arranca o servidor. */
+    public static void main(String[] args) {
+        if (args.length != 1) {
+            System.err.println("Uso: Server <porto>   (por exemplo: Server 8080)");
+            return;
+        }
+        int port;
+        try {
+            port = Integer.parseInt(args[0]);
+        } catch (NumberFormatException e) {
+            System.err.println("O porto tem de ser um número: \"" + args[0] + "\"");
+            return;
+        }
+        if (port < 1 || port > 65535) {
+            System.err.println("O porto tem de estar entre 1 e 65535: " + port);
+            return;
+        }
+
+        try {
+            new Server(port).serve();
+        } catch (BindException e) {
+            System.err.println("O porto " + port + " já está ocupado. Há outro servidor ligado?");
+        } catch (IOException e) {
+            System.err.println("O servidor parou: " + e.getMessage());
+        }
+    }
 }

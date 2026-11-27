@@ -5,7 +5,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 import iscot.common.AreaIrrigationOrderEvent;
 import iscot.common.AreaLightingOrderEvent;
@@ -22,6 +24,7 @@ import iscot.common.TemperatureSensorEvent;
 import iscot.enums.AirConditioningMode;
 import iscot.enums.Areas;
 import iscot.enums.Type;
+import iscot.server.Server;
 
 /**
  * IscotTests — verificação da hierarquia de eventos, sem janelas nem rede.
@@ -209,6 +212,40 @@ public class IscotTests {
                 verificar(nome + " pode ser serializado", "sem erro", erro.toString());
             }
         }
+
+        System.out.println();
+        System.out.println("=== 5. Ids únicos com várias threads ao mesmo tempo (Server, fase 4) ===");
+        // 10 threads pedem 1000 ids cada uma, todas ao mesmo tempo, ao mesmo Server.
+        // Sem o synchronized em nextDeviceId, o "nextNumber++" de duas threads pode intercalar-se
+        // (ler, somar, escrever) e dar o mesmo número duas vezes: é uma race condition.
+        final Server servidor = new Server(0);   // só para os ids: não abre nenhum porto
+        final String[][] ids = new String[10][1000];
+        Thread[] threads = new Thread[10];
+        for (int i = 0; i < threads.length; i++) {
+            final int n = i;
+            threads[i] = new Thread(() -> {
+                for (int j = 0; j < 1000; j++) {
+                    ids[n][j] = servidor.nextDeviceId(Areas.LivingRoom, Type.SENSOR);
+                }
+            });
+            threads[i].start();
+        }
+        try {
+            for (Thread th : threads) {
+                th.join();                              // a main espera que todas acabem
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        Set<String> diferentes = new HashSet<>();
+        for (String[] linha : ids) {
+            for (String id : linha) {
+                diferentes.add(id);
+            }
+        }
+        verificar("10 threads × 1000 pedidos dão 10000 ids diferentes", 10000, diferentes.size());
+        verificar("o próximo id continua a contagem",
+                "LivingRoom-SENSOR-10001", servidor.nextDeviceId(Areas.LivingRoom, Type.SENSOR));
 
         System.out.println();
         System.out.println("Resultado: " + passaram + " passaram, " + falharam + " falharam.");
