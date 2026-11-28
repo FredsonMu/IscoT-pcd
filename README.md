@@ -24,8 +24,8 @@ Prazo interno do grupo: **tudo na `main` até seg 9 nov**, para estarmos prontos
 | **1** | GUI: conhecer os componentes dados (sensores e atuadores) | por fazer |
 | **2** | Hierarquia de eventos: `Event`, `SensorEvent`, `HighLevelOrderEvent`, `RegistrationEvent` e as concretas | por fazer |
 | **3** | Simular os eventos na GUI: eventos exemplo nos atuadores; eventos dos sensores na consola | por fazer |
-| 4 | Servidor e ligação inicial dos clientes | depois da entrega intermédia |
-| 5 | Troca de eventos por canais de objetos | depois |
+| 4 | Servidor e ligação inicial dos clientes | em curso: ver [docs/10](docs/10-fases-4-e-5.md) |
+| 5 | Troca de eventos por canais de objetos | a seguir: ver [docs/10](docs/10-fases-4-e-5.md) |
 | 6 | Troca simples: um sensor, um decisor, um atuador | depois |
 | 7 | `CountDownLatch` próprio na gestão das consultas | depois |
 | 8 | Extra: confirmação de execução pelos atuadores | depois |
@@ -88,6 +88,7 @@ IscoT-pcd/
 | [07-duvidas](docs/07-duvidas.md) | perguntas ao professor e perguntas que temos de saber responder |
 | [08-apresentacao-intermedia](docs/08-apresentacao-intermedia.md) | guião da apresentação, perguntas prováveis, plano B |
 | [09-tarefas-e-git](docs/09-tarefas-e-git.md) | **roteiro por etapas, entregas entre os dois, pontos conjuntos e passo a passo no GitHub** |
+| [10-fases-4-e-5](docs/10-fases-4-e-5.md) | **fases 4 e 5: o que o enunciado pede, quem faz o quê, entregas, conceitos e método** |
 
 ## Regras a não esquecer
 
