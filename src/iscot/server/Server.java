@@ -5,7 +5,7 @@ package iscot.server;
  *
  * ==================================================================================
  * PLANO
- *   Tarefa:        F9 · feature/server · FREDSON, 2.ª CLASSE DAS FASES 4 E 5
+ *   Tarefa:        F9 · feature/server · FREDSON, 1.ª CLASSE DAS FASES 4 E 5
  *   Revisor:       Celso
  *   Fase:          4 (servidor e ligação inicial)
  *   Etapa:         1

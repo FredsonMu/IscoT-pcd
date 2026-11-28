@@ -8,7 +8,7 @@ package iscot.server;
  * PLANO
  *   Tarefas:       F10 (registo, fase 4) · F11 (ciclo de eventos, fase 5) · F12 (envio seguro e saída)
  *                  branches feature/client-handler-registo e feature/client-handler-eventos
- *                  FREDSON, 3.ª CLASSE DAS FASES 4 E 5
+ *                  FREDSON, 2.ª CLASSE DAS FASES 4 E 5
  *   Revisor:       Celso
  *   Fase:          4 (Passos 1 a 4) e 5 (Passos 5 a 8)
  *   Precisa de:    F9 (Server: ids e lista de clientes); RegistrationEvent (já na main).
