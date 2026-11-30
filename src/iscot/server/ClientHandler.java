@@ -1,8 +1,14 @@
 package iscot.server;
 
+import java.io.EOFException;
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.net.Socket;
+
+import iscot.common.RegistrationEvent;
+import iscot.enums.Areas;
+import iscot.enums.Type;
 
 /**
  * ClientHandler — a thread do servidor dedicada a um cliente: regista-o, lê os seus eventos e envia-lhe
@@ -105,33 +111,105 @@ public class ClientHandler extends Thread {
     private final Socket socket;
     private final Server server;
 
-    /** Passo 1: cada handler recebe o socket do seu cliente e o Server (para os ids, no Passo 4). */
+    /** Passo 2: os streams de objetos deste cliente. Por agora, só esta thread os usa. */
+    private ObjectOutputStream out;
+    private ObjectInputStream in;
+
+    /** Passo 4: quem é o cliente. Ficam preenchidos quando o registo é aceite. */
+    private String deviceId;
+    private Type type;
+    private Areas area;
+
+    /** Passo 1: corre na thread main do servidor, por isso só guarda o que recebe e não espera por nada. */
     public ClientHandler(Socket socket, Server server) {
         super("handler-" + socket.getPort());
         this.socket = socket;
         this.server = server;
     }
 
-    /**
-     * PROVISÓRIO (até ao F10): só prova que cada cliente tem a sua thread. Fica bloqueado à espera de
-     * dados do cliente; quando ele fecha a ligação, read() devolve -1 e a thread termina.
-     */
+    /** O trabalho desta thread, do princípio ao fim da ligação com o seu cliente. */
     @Override
     public void run() {
-        System.out.println("[" + getName() + "] a atender " + socket.getRemoteSocketAddress());
-        try (InputStream in = socket.getInputStream()) {
-            while (in.read() != -1) {
-                // ainda ignoramos o que chega: o registo é o F10
+        try {
+            openStreams();
+            if (!register()) {
+                return;                                   // recusado: o finally fecha a ligação
             }
+            waitUntilClientLeaves();
+        } catch (EOFException e) {
+            System.out.println("[" + getName() + "] o cliente desligou-se");
         } catch (IOException e) {
-            // a ligação caiu: tratamos como um fim normal
+            System.out.println("[" + getName() + "] a ligação caiu: " + e.getMessage());
+        } catch (ClassNotFoundException e) {
+            System.out.println("[" + getName() + "] recebeu uma classe que o servidor não conhece: " + e.getMessage());
         } finally {
-            try {
-                socket.close();
-            } catch (IOException e) {
-                // já estava fechado
-            }
-            System.out.println("[" + getName() + "] cliente desligou-se");
+            close();
         }
+    }
+
+    /**
+     * Passo 2: PRIMEIRO o ObjectOutputStream, com flush(); SÓ DEPOIS o ObjectInputStream.
+     * O construtor do ObjectInputStream espera o cabeçalho do outro lado. Se os dois lados criassem
+     * primeiro o input, ficavam à espera um do outro para sempre (deadlock).
+     */
+    private void openStreams() throws IOException {
+        out = new ObjectOutputStream(socket.getOutputStream());
+        out.flush();
+        in = new ObjectInputStream(socket.getInputStream());
+    }
+
+    /**
+     * Passos 3 e 4: lê o primeiro objeto, que tem de ser um RegistrationEvent com um tipo que existe.
+     * Se for válido, pede um id ao Server e guarda quem é o cliente. Devolve true se ficou registado.
+     * Se não for válido, escreve o motivo e devolve false: a ligação é recusada (enunciado, 2.1).
+     */
+    private boolean register() throws IOException, ClassNotFoundException {
+        Object first = in.readObject();                   // bloqueia até o cliente enviar algo
+        if (!(first instanceof RegistrationEvent)) {
+            refuse("o primeiro objeto não é um RegistrationEvent: " + first);
+            return false;
+        }
+        RegistrationEvent registration = (RegistrationEvent) first;
+        if (!isKnownType(registration.getType())) {
+            refuse("o tipo " + registration.getType() + " não existe");
+            return false;
+        }
+        area = registration.getArea();
+        type = registration.getType();
+        deviceId = server.nextDeviceId(area, type);       // synchronized: só uma thread de cada vez
+        setName(deviceId);                                // a partir daqui, os logs mostram o id
+        System.out.println("[" + deviceId + "] registado: " + registration);
+        return true;
+    }
+
+    /** Os tipos de cliente do sistema. O DWC "pode ser ignorado" (professor): tratamo-lo como inexistente. */
+    private static boolean isKnownType(Type t) {
+        return t == Type.SENSOR || t == Type.DECIDER || t == Type.ACTUATOR;
+    }
+
+    /** Recusar é não registar e fechar a ligação (o finally do run). O enunciado não prevê resposta. */
+    private void refuse(String reason) {
+        System.out.println("[" + getName() + "] registo recusado: " + reason);
+    }
+
+    /**
+     * PROVISÓRIO (até ao F11): mantém a ligação aberta até o cliente sair. Os eventos que chegarem só
+     * são escritos na consola; tratá-los é a fase 5. Quando o cliente fecha, readObject() lança exceção.
+     */
+    private void waitUntilClientLeaves() throws IOException, ClassNotFoundException {
+        while (true) {
+            Object received = in.readObject();
+            System.out.println("[" + deviceId + "] recebeu " + received + " (tratado na fase 5)");
+        }
+    }
+
+    /** Fecha a ligação. Fechar o socket fecha também os streams. */
+    private void close() {
+        try {
+            socket.close();
+        } catch (IOException e) {
+            // já estava fechado
+        }
+        System.out.println("[" + getName() + "] ligação fechada");
     }
 }
