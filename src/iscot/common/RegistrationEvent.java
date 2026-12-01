@@ -45,16 +45,14 @@ import iscot.enums.Type;
  *   Passo 4 · Confirmar
  *     O texto corresponde ao formato acima, com tipos diferentes.
  *
- *   Passo 5 · Só pensar na resposta do servidor (NÃO implementar)
- *     Ver as opções abaixo. É da fase 4; fica a ideia para a apresentação.
+ *   Passo 5 · Saber o que acontece na fase 4 (NÃO implementar aqui)
+ *     O servidor lê este pedido, cria o id e guarda-o (enunciado, 2.1). Não há resposta ao cliente:
+ *     o enunciado só prevê o pedido. Se o tipo não existir, o servidor fecha a ligação.
  *
  * CONCEITOS DA UC / DE POO A USAR
  *   Polimorfismo; enums, que impedem à partida valores que não existem.
  *
  * OPÇÕES PARA COMEÇAR (escolher e saber dizer porquê)
- *   Resposta do servidor (id atribuído):
- *     A) Na mesma classe. Menos classes, mas alguns campos ficam vazios no pedido.
- *     B) Numa classe separada. Cada classe só tem o que usa, mas é mais uma classe.
  *   Tipo DWC ("pode ser ignorado", diz o professor):
  *     A) Recusar no servidor, na fase 4. É onde o enunciado coloca a recusa. [sugestão]
  *     B) Recusar logo aqui. Falha mais cedo, mas o servidor fica sem nada para recusar.
