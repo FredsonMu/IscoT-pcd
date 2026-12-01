@@ -8,6 +8,7 @@ import javax.swing.JPanel;
 import iscot.client.gui.LightIcon;
 import iscot.common.AreaLightingOrderEvent;
 import iscot.enums.Areas;
+import iscot.enums.Type;
 
 /**
  * Light — programa de uma lâmpada (atuador). É O MODELO DOS NOSSOS ATUADORES.
@@ -132,6 +133,9 @@ public class Light {
             System.err.println("Invalid arguments!");
         } else {
             Areas area = Areas.valueOf(args[2]);
+            if (BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR) == null) {
+                return;
+            }
             Light lampada = new Light(area);
 
             // Fase 3: simula as ordens que, na fase 6, vão chegar do decisor de iluminação.

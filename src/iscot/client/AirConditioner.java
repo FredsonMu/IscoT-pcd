@@ -10,6 +10,7 @@ import iscot.common.AreaTemperatureOrderEvent;
 import iscot.common.AreaVentilationOrderEvent;
 import iscot.enums.AirConditioningMode;
 import iscot.enums.Areas;
+import iscot.enums.Type;
 
 /**
  * AirConditioner — programa do atuador de ar condicionado. O atuador mais exigente.
@@ -157,6 +158,9 @@ public class AirConditioner {
             System.err.println("Invalid arguments!");
         } else {
             Areas area = Areas.valueOf(args[2]);
+            if (BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR) == null) {
+                return;
+            }
             AirConditioner arCondicionado = new AirConditioner(area);
 
             // Fase 3: simula as ordens que, na fase 6, vão chegar dos decisores de temperatura e

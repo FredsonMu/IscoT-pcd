@@ -8,6 +8,7 @@ import javax.swing.JPanel;
 import iscot.client.gui.SensorControl;
 import iscot.common.LightSensorEvent;
 import iscot.enums.Areas;
+import iscot.enums.Type;
 
 /**
  * LightSensor — programa do sensor de luminosidade. É O MODELO DOS NOSSOS SENSORES.
@@ -89,6 +90,9 @@ public class LightSensor {
             System.err.println("Invalid arguments!");
         } else {
             Areas area = Areas.valueOf(args[2]);
+            if (BrokerConnection.connect(args[0], args[1], area, Type.SENSOR) == null) {
+                return;
+            }
 
             JFrame janela = new JFrame("Luminosidade em " + area);
             janela.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
