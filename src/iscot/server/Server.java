@@ -4,6 +4,10 @@ import java.io.IOException;
 import java.net.BindException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.ArrayList;
+import java.util.List;
+
+import iscot.common.HighLevelOrderEvent;
 
 import iscot.enums.Areas;
 import iscot.enums.Type;
@@ -89,6 +93,12 @@ public class Server {
     /** O número do próximo id. Partilhado por todos os ClientHandler: só se mexe com o cadeado do Server. */
     private int nextNumber = 1;
 
+    /**
+     * Passo 5: os clientes registados e ainda ligados. Também é partilhado: os ClientHandler entram e
+     * saem ao mesmo tempo, cada um na sua thread. Só se mexe com o cadeado do Server (synchronized).
+     */
+    private final List<ClientHandler> clients = new ArrayList<>();
+
     public Server(int port) {
         this.port = port;
     }
@@ -111,6 +121,40 @@ public class Server {
      */
     public synchronized String nextDeviceId(Areas area, Type type) {
         return area + "-" + type + "-" + nextNumber++;
+    }
+
+    /** Passo 5: um cliente entra na lista quando o seu registo é aceite. */
+    public synchronized void addClient(ClientHandler client) {
+        clients.add(client);
+    }
+
+    /** Passo 5: e sai quando a ligação acaba (no finally do ClientHandler). */
+    public synchronized void removeClient(ClientHandler client) {
+        clients.remove(client);
+    }
+
+    /**
+     * Passo 5: devolve uma CÓPIA da lista, feita com o cadeado. Quem a percorre já não precisa do
+     * cadeado: pode demorar (enviar pela rede) sem impedir os outros de entrar e sair da lista.
+     */
+    private synchronized List<ClientHandler> clientsSnapshot() {
+        return new ArrayList<>(clients);
+    }
+
+    /**
+     * Fase 5 (TEMPORÁRIO, até aos tópicos da fase 6): entrega uma ordem a todos os atuadores ligados
+     * da mesma área. Devolve a quantos a entregou. Corre na thread de quem envia a ordem (o decisor).
+     */
+    public int forwardToActuators(HighLevelOrderEvent order) {
+        int delivered = 0;
+        for (ClientHandler client : clientsSnapshot()) {          // percorre a cópia, sem cadeado
+            if (client.getClientType() == Type.ACTUATOR && client.getArea() == order.getArea()) {
+                if (client.send(order)) {
+                    delivered++;
+                }
+            }
+        }
+        return delivered;
     }
 
     /** Passo 1: lê o porto dos argumentos e arranca o servidor. */

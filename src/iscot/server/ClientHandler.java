@@ -6,7 +6,10 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
 
+import iscot.common.Event;
+import iscot.common.HighLevelOrderEvent;
 import iscot.common.RegistrationEvent;
+import iscot.common.SensorEvent;
 import iscot.enums.Areas;
 import iscot.enums.Type;
 
@@ -70,7 +73,8 @@ import iscot.enums.Type;
  *   Passo 6 · Validar quem envia o quê
  *     Lógica sugerida: o servidor recebe um Event e pergunta-lhe o que é (instanceof). Um SENSOR só
  *       pode enviar SensorEvent; um DECIDER só HighLevelOrderEvent; um ACTUATOR não publica nada.
- *       A área do evento tem de ser a área do cliente. O que não cumprir: escrever um aviso e ignorar.
+ *       O que não cumprir: escrever um aviso e ignorar (a ligação continua).
+ *       A área do evento NÃO é verificada: o enunciado não o pede (ver a dúvida sobre os decisores).
  *     Porquê: enunciado, secção 1: "os clientes sensores apenas publicam eventos do tipo Sensor, os
  *       decisores [...] publicam do tipo Highlevel". O servidor é quem garante as regras.
  *     Conceito: polimorfismo; o servidor não sabe a classe concreta do que recebe.
@@ -81,7 +85,7 @@ import iscot.enums.Type;
  *     Porquê: prova que o canal funciona nos dois sentidos (servidor → atuador).
  *     Na fase 6: isto é substituído pelos tópicos e pelo TopicDispatcher.
  *
- *   Passo 8 · Enviar com segurança e sair de forma limpa (F12)
+ *   Passo 8 · Enviar com segurança e sair de forma limpa (F12, feito: send synchronized com reset)
  *     Lógica sugerida: um método send synchronized, usado sempre que alguém envia a este cliente; e um
  *       finally que, quando a ligação acaba, tira o cliente da lista e fecha o socket.
  *     Porquê: com o reencaminhamento, a thread de OUTRO cliente (o decisor) pode estar a enviar para
@@ -135,7 +139,7 @@ public class ClientHandler extends Thread {
             if (!register()) {
                 return;                                   // recusado: o finally fecha a ligação
             }
-            waitUntilClientLeaves();
+            handleEvents();
         } catch (EOFException e) {
             System.out.println("[" + getName() + "] o cliente desligou-se");
         } catch (IOException e) {
@@ -143,6 +147,9 @@ public class ClientHandler extends Thread {
         } catch (ClassNotFoundException e) {
             System.out.println("[" + getName() + "] recebeu uma classe que o servidor não conhece: " + e.getMessage());
         } finally {
+            if (deviceId != null) {
+                server.removeClient(this);                // só estava na lista se foi aceite
+            }
             close();
         }
     }
@@ -178,6 +185,7 @@ public class ClientHandler extends Thread {
         type = registration.getType();
         deviceId = server.nextDeviceId(area, type);       // synchronized: só uma thread de cada vez
         setName(deviceId);                                // a partir daqui, os logs mostram o id
+        server.addClient(this);                           // DEPOIS de preencher a ficha (ver getArea)
         System.out.println("[" + deviceId + "] registado: " + registration);
         return true;
     }
@@ -193,14 +201,69 @@ public class ClientHandler extends Thread {
     }
 
     /**
-     * PROVISÓRIO (até ao F11): mantém a ligação aberta até o cliente sair. Os eventos que chegarem só
-     * são escritos na consola; tratá-los é a fase 5. Quando o cliente fecha, readObject() lança exceção.
+     * Passos 5 a 7: lê eventos enquanto a ligação estiver aberta e trata cada um conforme quem o envia
+     * (enunciado, secção 1). Quando o cliente fecha, readObject() lança exceção e o run() termina.
      */
-    private void waitUntilClientLeaves() throws IOException, ClassNotFoundException {
+    private void handleEvents() throws IOException, ClassNotFoundException {
         while (true) {
-            Object received = in.readObject();
-            System.out.println("[" + deviceId + "] recebeu " + received + " (tratado na fase 5)");
+            Object received = in.readObject();            // Passo 5: bloqueia só esta thread
+            if (!(received instanceof Event)) {
+                warn("recebeu algo que não é um evento: " + received);
+                continue;
+            }
+            Event event = (Event) received;
+
+            // Passo 6: quem envia o quê. "os clientes sensores apenas publicam eventos do tipo Sensor,
+            // os decisores [...] publicam do tipo Highlevel, e os atuadores apenas consomem".
+            if (type == Type.SENSOR && event instanceof SensorEvent) {
+                // Passo 7: ainda não há decisores para a receber (fase 6): só fica registada.
+                System.out.println("[" + deviceId + "] leitura: " + event);
+            } else if (type == Type.DECIDER && event instanceof HighLevelOrderEvent) {
+                // Passo 7 (TEMPORÁRIO): entrega aos atuadores da área da ordem.
+                int delivered = server.forwardToActuators((HighLevelOrderEvent) event);
+                System.out.println("[" + deviceId + "] ordem: " + event + "; entregue a "
+                        + delivered + " atuador(es)");
+            } else {
+                warn("um " + type + " não pode publicar " + event.getClass().getSimpleName());
+            }
         }
+    }
+
+    /** Um aviso: o evento é ignorado, mas a ligação continua. */
+    private void warn(String message) {
+        System.out.println("[" + deviceId + "] aviso: " + message + " (ignorado)");
+    }
+
+    /**
+     * Passo 8 (F12): envia um evento a ESTE cliente. É chamado pelas threads de OUTROS clientes (ex.: as
+     * dos decisores, no forwardToActuators), e várias podem chamá-lo ao mesmo tempo.
+     * synchronized: o cadeado é o DESTE handler, por isso só uma thread de cada vez escreve no seu out.
+     * Sem ele, os bytes de dois objetos misturavam-se no fio e o cliente lia lixo.
+     * Devolve false se a ligação já não existe: o erro fica neste cliente e não afeta quem envia.
+     */
+    public synchronized boolean send(Event event) {
+        try {
+            out.writeObject(event);
+            out.reset();        // esquece os objetos já enviados (ver a explicação do F12)
+            out.flush();
+            return true;
+        } catch (IOException e) {
+            System.out.println("[" + getName() + "] não foi possível enviar " + event + ": " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** O tipo do cliente (do RegistrationEvent). Lido por outras threads: ver getArea. */
+    public Type getClientType() {
+        return type;
+    }
+
+    /**
+     * A área do cliente. É lida por OUTRAS threads (no forwardToActuators). É segura porque é escrita
+     * antes do addClient e lida depois do clientsSnapshot: os dois são synchronized no mesmo Server.
+     */
+    public Areas getArea() {
+        return area;
     }
 
     /** Fecha a ligação. Fechar o socket fecha também os streams. */
