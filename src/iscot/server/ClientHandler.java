@@ -85,7 +85,7 @@ import iscot.enums.Type;
  *     Porquê: prova que o canal funciona nos dois sentidos (servidor → atuador).
  *     Na fase 6: isto é substituído pelos tópicos e pelo TopicDispatcher.
  *
- *   Passo 8 · Enviar com segurança e sair de forma limpa (F12)
+ *   Passo 8 · Enviar com segurança e sair de forma limpa (F12, feito: send synchronized com reset)
  *     Lógica sugerida: um método send synchronized, usado sempre que alguém envia a este cliente; e um
  *       finally que, quando a ligação acaba, tira o cliente da lista e fecha o socket.
  *     Porquê: com o reencaminhamento, a thread de OUTRO cliente (o decisor) pode estar a enviar para
@@ -235,14 +235,16 @@ public class ClientHandler extends Thread {
     }
 
     /**
-     * Envia um evento a ESTE cliente. Chamado pela thread de OUTRO cliente (ex.: a do decisor, no
-     * forwardToActuators). Devolve false se a ligação já não existe: o erro fica neste cliente e não
-     * afeta quem envia.
-     * ATENÇÃO: ainda sem synchronized. Várias threads podem chamar este método ao mesmo tempo; é o F12.
+     * Passo 8 (F12): envia um evento a ESTE cliente. É chamado pelas threads de OUTROS clientes (ex.: as
+     * dos decisores, no forwardToActuators), e várias podem chamá-lo ao mesmo tempo.
+     * synchronized: o cadeado é o DESTE handler, por isso só uma thread de cada vez escreve no seu out.
+     * Sem ele, os bytes de dois objetos misturavam-se no fio e o cliente lia lixo.
+     * Devolve false se a ligação já não existe: o erro fica neste cliente e não afeta quem envia.
      */
-    public boolean send(Event event) {
+    public synchronized boolean send(Event event) {
         try {
             out.writeObject(event);
+            out.reset();        // esquece os objetos já enviados (ver a explicação do F12)
             out.flush();
             return true;
         } catch (IOException e) {
