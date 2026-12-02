@@ -71,10 +71,10 @@ public class HumiditySensor {
 			System.err.println("Invalid arguments!");
 		}
 		else {
-			// TODO connect to the server
-
-			// TODO register with the server
 			Areas area=Areas.valueOf(args[2]);
+			if (BrokerConnection.connect(args[0], args[1], area, Type.SENSOR) == null) {
+				return;
+			}
 			
 
 			JFrame janela = new JFrame("Humidade em "+area);

@@ -122,10 +122,10 @@ public class Ventilator {
 			System.err.println("Invalid arguments!");
 		}
 		else {
-			// TODO connect to server
-
-			// TODO register with the server
 			Areas area=Areas.valueOf(args[2]);
+			if (BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR) == null) {
+				return;
+			}
 
 			Ventilator ventilador = new Ventilator(area);
 

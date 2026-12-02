@@ -8,6 +8,7 @@ import javax.swing.JPanel;
 import iscot.client.gui.IrrigationIcon;
 import iscot.common.AreaIrrigationOrderEvent;
 import iscot.enums.Areas;
+import iscot.enums.Type;
 
 /**
  * Irrigation — programa do atuador de rega.
@@ -99,6 +100,9 @@ public class Irrigation {
             System.err.println("Invalid arguments!");
         } else {
             Areas area = Areas.valueOf(args[2]);
+            if (BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR) == null) {
+                return;
+            }
             Irrigation irrigation = new Irrigation(area);
 
             boolean[] ordens = {true, false, true};

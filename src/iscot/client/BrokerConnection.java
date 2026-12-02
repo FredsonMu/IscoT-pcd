@@ -1,5 +1,16 @@
 package iscot.client;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.net.ConnectException;
+import java.net.Socket;
+import java.net.UnknownHostException;
+
+import iscot.common.RegistrationEvent;
+import iscot.enums.Areas;
+import iscot.enums.Type;
+
 /**
  * BrokerConnection — a ligação de um aparelho ao servidor: ligar, registar, enviar e receber.
  *
@@ -98,4 +109,73 @@ package iscot.client;
  *   de teste, sem ordens simuladas.
  */
 public class BrokerConnection {
+
+    private final Socket socket;
+    private final ObjectOutputStream out;
+    private final ObjectInputStream in;
+
+    /**
+     * Liga ao servidor e envia o pedido de registo. O construtor é privado para que os aparelhos
+     * usem {@link #connect(String, String, Areas, Type)} e recebam erros claros, sem stack trace.
+     */
+    private BrokerConnection(String address, int port, Areas area, Type type) throws IOException {
+        socket = new Socket(address, port);
+        try {
+            // Os dois lados criam o output primeiro. O flush liberta o cabeçalho que o input do
+            // outro lado está à espera de ler.
+            out = new ObjectOutputStream(socket.getOutputStream());
+            out.flush();
+            in = new ObjectInputStream(socket.getInputStream());
+
+            out.writeObject(new RegistrationEvent(area, type));
+            out.flush();
+        } catch (IOException e) {
+            socket.close();
+            throw e;
+        }
+    }
+
+    /**
+     * Abre a ligação inicial de um aparelho. Devolve {@code null} quando não é possível ligar,
+     * depois de escrever uma mensagem adequada para a consola.
+     */
+    public static BrokerConnection connect(String address, String portText, Areas area, Type type) {
+        final int port;
+        try {
+            port = Integer.parseInt(portText);
+        } catch (NumberFormatException e) {
+            System.err.println("O porto tem de ser um número: \"" + portText + "\"");
+            return null;
+        }
+        if (port < 1 || port > 65535) {
+            System.err.println("O porto tem de estar entre 1 e 65535: " + port);
+            return null;
+        }
+
+        try {
+            BrokerConnection connection = new BrokerConnection(address, port, area, type);
+            connection.closeWhenApplicationEnds();
+            System.out.println("[cliente] pedido de registo enviado como " + type + " em " + area);
+            return connection;
+        } catch (UnknownHostException e) {
+            System.err.println("Não foi possível encontrar o servidor \"" + address + "\".");
+        } catch (ConnectException e) {
+            System.err.println("Não foi possível ligar ao servidor em " + address + ":" + port
+                    + ". O servidor está ligado?");
+        } catch (IOException e) {
+            System.err.println("Não foi possível ligar ao servidor: " + e.getMessage());
+        }
+        return null;
+    }
+
+    /** Mantém a ligação aberta enquanto o aparelho está em execução e fecha-a ao terminar. */
+    private void closeWhenApplicationEnds() {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                socket.close();
+            } catch (IOException e) {
+                // A ligação pode já ter sido fechada pelo servidor.
+            }
+        }, "fechar-ligacao-iscot"));
+    }
 }

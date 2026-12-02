@@ -8,6 +8,7 @@ import javax.swing.JPanel;
 import iscot.client.gui.SensorControl;
 import iscot.common.GroundMoistureSensorEvent;
 import iscot.enums.Areas;
+import iscot.enums.Type;
 
 /**
  * GroundMoistureSensor — programa do sensor de humidade do solo.
@@ -55,6 +56,9 @@ public class GroundMoistureSensor {
             System.err.println("Invalid arguments!");
         } else {
             Areas area = Areas.valueOf(args[2]);
+            if (BrokerConnection.connect(args[0], args[1], area, Type.SENSOR) == null) {
+                return;
+            }
 
             JFrame janela = new JFrame("Humidade do solo em " + area);
             janela.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
