@@ -1,5 +1,10 @@
 package iscot.test;
 
+import iscot.client.BrokerConnection;
+import iscot.common.AreaLightingOrderEvent;
+import iscot.enums.Areas;
+import iscot.enums.Type;
+
 /**
  * OrderTestClient — cliente de teste da fase 5: regista-se como DECIDER e envia ordens de iluminação
  * pela rede, de 3 em 3 segundos.
@@ -38,4 +43,24 @@ package iscot.test;
  *   As ordens enviadas chegam às lâmpadas da mesma área, e só a essas.
  */
 public class OrderTestClient {
+
+    /** Liga-se como decisor e envia ordens de iluminação para a área recebida. */
+    public static void main(String[] args) throws InterruptedException {
+        if (args.length != 3) {
+            System.err.println("Invalid arguments!");
+            return;
+        }
+
+        Areas area = Areas.valueOf(args[2]);
+        BrokerConnection connection = BrokerConnection.connect(args[0], args[1], area, Type.DECIDER);
+        if (connection == null) {
+            return;
+        }
+
+        boolean[] orders = {true, false, true};
+        for (boolean state : orders) {
+            connection.send(new AreaLightingOrderEvent(area, state));
+            Thread.sleep(3000);
+        }
+    }
 }

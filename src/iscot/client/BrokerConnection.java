@@ -1,12 +1,16 @@
 package iscot.client;
 
 import java.io.IOException;
+import java.io.EOFException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.ConnectException;
 import java.net.Socket;
+import java.net.SocketException;
 import java.net.UnknownHostException;
+import java.util.function.Consumer;
 
+import iscot.common.Event;
 import iscot.common.RegistrationEvent;
 import iscot.enums.Areas;
 import iscot.enums.Type;
@@ -113,6 +117,7 @@ public class BrokerConnection {
     private final Socket socket;
     private final ObjectOutputStream out;
     private final ObjectInputStream in;
+    private boolean receiving;
 
     /**
      * Liga ao servidor e envia o pedido de registo. O construtor é privado para que os aparelhos
@@ -171,11 +176,65 @@ public class BrokerConnection {
     /** Mantém a ligação aberta enquanto o aparelho está em execução e fecha-a ao terminar. */
     private void closeWhenApplicationEnds() {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try {
-                socket.close();
-            } catch (IOException e) {
-                // A ligação pode já ter sido fechada pelo servidor.
-            }
+            close();
         }, "fechar-ligacao-iscot"));
+    }
+
+    /** Envia um evento para o servidor. Só uma thread pode escrever no stream de cada vez. */
+    public synchronized void send(Event event) {
+        try {
+            out.writeObject(event);
+            out.flush();
+            out.reset();
+        } catch (IOException e) {
+            System.err.println("A ligação ao servidor caiu ao enviar o evento: " + e.getMessage());
+            close();
+        }
+    }
+
+    /**
+     * Arranca a thread que recebe ordens do servidor e entrega cada Event ao aparelho pelo callback.
+     * Só os atuadores a usam nesta fase; sensores apenas enviam.
+     */
+    public synchronized void startReceiving(Consumer<Event> receiver) {
+        if (receiving) {
+            throw new IllegalStateException("A receção de eventos já foi iniciada.");
+        }
+        receiving = true;
+
+        Thread receiverThread = new Thread(() -> receiveEvents(receiver), "recetor-iscot");
+        receiverThread.setDaemon(true);
+        receiverThread.start();
+    }
+
+    /** Ciclo bloqueante da thread recetora. Não corre na main nem na thread do Swing. */
+    private void receiveEvents(Consumer<Event> receiver) {
+        try {
+            while (!socket.isClosed()) {
+                Object received = in.readObject();
+                if (received instanceof Event) {
+                    receiver.accept((Event) received);
+                } else {
+                    System.err.println("O servidor enviou um objeto que não é um Event: " + received);
+                }
+            }
+        } catch (EOFException | SocketException e) {
+            System.out.println("[cliente] ligação ao servidor terminada.");
+        } catch (IOException e) {
+            System.err.println("[cliente] ligação ao servidor caiu: " + e.getMessage());
+        } catch (ClassNotFoundException e) {
+            System.err.println("[cliente] recebeu uma classe desconhecida: " + e.getMessage());
+        } finally {
+            close();
+        }
+    }
+
+    /** Fecha o socket e, consequentemente, os dois streams. Pode ser chamado mais de uma vez. */
+    public synchronized void close() {
+        try {
+            socket.close();
+        } catch (IOException e) {
+            // A ligação já pode ter sido fechada pelo servidor ou pelo shutdown hook.
+        }
     }
 }

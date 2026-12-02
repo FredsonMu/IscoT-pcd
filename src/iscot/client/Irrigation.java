@@ -100,16 +100,16 @@ public class Irrigation {
             System.err.println("Invalid arguments!");
         } else {
             Areas area = Areas.valueOf(args[2]);
-            if (BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR) == null) {
+            BrokerConnection connection = BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR);
+            if (connection == null) {
                 return;
             }
             Irrigation irrigation = new Irrigation(area);
-
-            boolean[] ordens = {true, false, true};
-            for (boolean ligar : ordens) {
-                Thread.sleep(3000);
-                irrigation.aplicarOrdem(new AreaIrrigationOrderEvent(area, ligar));
-            }
+            connection.startReceiving(event -> {
+                if (event instanceof AreaIrrigationOrderEvent) {
+                    irrigation.aplicarOrdem((AreaIrrigationOrderEvent) event);
+                }
+            });
         }
     }
 }

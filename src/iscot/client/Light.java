@@ -133,18 +133,16 @@ public class Light {
             System.err.println("Invalid arguments!");
         } else {
             Areas area = Areas.valueOf(args[2]);
-            if (BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR) == null) {
+            BrokerConnection connection = BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR);
+            if (connection == null) {
                 return;
             }
             Light lampada = new Light(area);
-
-            // Fase 3: simula as ordens que, na fase 6, vão chegar do decisor de iluminação.
-            // As pausas são na main e não na thread do Swing, por isso a janela não congela.
-            boolean[] ordens = {true, false, true};
-            for (boolean acender : ordens) {
-                Thread.sleep(3000);
-                lampada.aplicarOrdem(new AreaLightingOrderEvent(area, acender));
-            }
+            connection.startReceiving(event -> {
+                if (event instanceof AreaLightingOrderEvent) {
+                    lampada.aplicarOrdem((AreaLightingOrderEvent) event);
+                }
+            });
         }
     }
 }
