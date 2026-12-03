@@ -123,22 +123,18 @@ public class Ventilator {
 		}
 		else {
 			Areas area=Areas.valueOf(args[2]);
-			if (BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR) == null) {
+			BrokerConnection connection = BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR);
+			if (connection == null) {
 				return;
 			}
 
 			Ventilator ventilador = new Ventilator(area);
 
-			// TODO: receive and handle messages from server
-
-			// TODO: for first phase: create an appropriate event hardcoded locally and change the GUI accordingly
-			// Fase 3: simula as ordens que, na fase 6, vão chegar do decisor de ventilação.
-			// As pausas são na main e não na thread do Swing, por isso a janela não congela.
-			boolean[] ordens = {true, false, true};
-			for (boolean ventilar : ordens) {
-				Thread.sleep(3000);
-				ventilador.aplicarOrdem(new AreaVentilationOrderEvent(area, ventilar));
-			}
+			connection.startReceiving(event -> {
+				if (event instanceof AreaVentilationOrderEvent) {
+					ventilador.aplicarOrdem((AreaVentilationOrderEvent) event);
+				}
+			});
 		}
 	}
 }

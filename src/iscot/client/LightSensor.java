@@ -90,7 +90,8 @@ public class LightSensor {
             System.err.println("Invalid arguments!");
         } else {
             Areas area = Areas.valueOf(args[2]);
-            if (BrokerConnection.connect(args[0], args[1], area, Type.SENSOR) == null) {
+            BrokerConnection connection = BrokerConnection.connect(args[0], args[1], area, Type.SENSOR);
+            if (connection == null) {
                 return;
             }
 
@@ -103,7 +104,7 @@ public class LightSensor {
                     0, 1000, 1, 500,
                     valor -> {
                         LightSensorEvent evento = new LightSensorEvent(area, valor);
-                        System.out.println(evento);
+                        connection.send(evento);
                     });
 
             JPanel painel = new JPanel();

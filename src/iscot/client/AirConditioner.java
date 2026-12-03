@@ -158,25 +158,18 @@ public class AirConditioner {
             System.err.println("Invalid arguments!");
         } else {
             Areas area = Areas.valueOf(args[2]);
-            if (BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR) == null) {
+            BrokerConnection connection = BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR);
+            if (connection == null) {
                 return;
             }
             AirConditioner arCondicionado = new AirConditioner(area);
-
-            // Fase 3: simula as ordens que, na fase 6, vão chegar dos decisores de temperatura e
-            // de ventilação. A sequência mostra a regra 1.2: em Frio, a ordem de ventilação é ignorada;
-            // depois de desligado, a mesma ordem já é aplicada.
-            // As pausas são na main e não na thread do Swing, por isso a janela não congela.
-            Thread.sleep(3000);
-            arCondicionado.aplicarOrdem(new AreaTemperatureOrderEvent(area, AirConditioningMode.Frio));
-            Thread.sleep(3000);
-            arCondicionado.aplicarOrdem(new AreaVentilationOrderEvent(area, true));    // ignorada: está em Frio
-            Thread.sleep(3000);
-            arCondicionado.aplicarOrdem(new AreaTemperatureOrderEvent(area, AirConditioningMode.Desligado));
-            Thread.sleep(3000);
-            arCondicionado.aplicarOrdem(new AreaVentilationOrderEvent(area, true));    // aplicada: passa a Ventilação
-            Thread.sleep(3000);
-            arCondicionado.aplicarOrdem(new AreaVentilationOrderEvent(area, false));   // pára: passa a Desligado
+            connection.startReceiving(event -> {
+                if (event instanceof AreaTemperatureOrderEvent) {
+                    arCondicionado.aplicarOrdem((AreaTemperatureOrderEvent) event);
+                } else if (event instanceof AreaVentilationOrderEvent) {
+                    arCondicionado.aplicarOrdem((AreaVentilationOrderEvent) event);
+                }
+            });
         }
     }
 }

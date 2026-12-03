@@ -72,7 +72,8 @@ public class HumiditySensor {
 		}
 		else {
 			Areas area=Areas.valueOf(args[2]);
-			if (BrokerConnection.connect(args[0], args[1], area, Type.SENSOR) == null) {
+			BrokerConnection connection = BrokerConnection.connect(args[0], args[1], area, Type.SENSOR);
+			if (connection == null) {
 				return;
 			}
 			
@@ -87,9 +88,8 @@ public class HumiditySensor {
 			SensorControl sensorControl= new SensorControl( "☀", "Humidade - "+area, "%",
 				    0, 100, 1, 50,
 				    valor -> {
-			        // Fase 3: mostra na consola a leitura criada pelo sensor.
 			        HumiditySensorEvent evento = new HumiditySensorEvent(area, valor);
-			        System.out.println(evento);
+			        connection.send(evento);
 				    });
 			painel.add(sensorControl,BorderLayout.CENTER);
 			janela.setContentPane(painel);
