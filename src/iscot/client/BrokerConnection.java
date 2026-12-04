@@ -71,9 +71,10 @@ import iscot.enums.Type;
  * ---------------------------------------------------------------------------------- FASE 5
  *
  *   Passo 5 · Enviar
- *     Lógica sugerida: um método send synchronized.
- *     Porquê: num sensor, a thread do Swing envia quando o slider é largado; noutras situações, outra
- *       thread pode enviar ao mesmo tempo. Dois envios simultâneos misturavam os bytes no socket.
+ *     Decisão: o send NÃO é synchronized. Em cada aparelho, só UMA thread escreve no out: a do Swing
+ *       nos sensores, a recetora nos atuadores e decisores, a main no cliente de teste. O out está
+ *       confinado a essa thread, por isso não é um recurso partilhado (aula 04: a exclusão mútua faz-se
+ *       no recurso partilhado). No servidor é diferente: lá várias threads escrevem no mesmo out.
  *     Pesquisar: ObjectOutputStream.reset() (a cache de objetos já enviados).
  *
  *   Passo 6 · Receber: a thread recetora
@@ -180,8 +181,12 @@ public class BrokerConnection {
         }, "fechar-ligacao-iscot"));
     }
 
-    /** Envia um evento para o servidor. Só uma thread pode escrever no stream de cada vez. */
-    public synchronized void send(Event event) {
+    /**
+     * Envia um evento para o servidor. Não é synchronized: em cada aparelho só UMA thread envia (a do
+     * Swing nos sensores, a recetora nos atuadores e decisores, a main no cliente de teste). O out está
+     * confinado a essa thread, por isso não é um recurso partilhado e não precisa de cadeado.
+     */
+    public void send(Event event) {
         try {
             out.writeObject(event);
             out.flush();
@@ -194,9 +199,9 @@ public class BrokerConnection {
 
     /**
      * Arranca a thread que recebe ordens do servidor e entrega cada Event ao aparelho pelo callback.
-     * Só os atuadores a usam nesta fase; sensores apenas enviam.
+     * Só os atuadores a usam nesta fase; sensores apenas enviam. É chamado uma vez, pela main.
      */
-    public synchronized void startReceiving(Consumer<Event> receiver) {
+    public void startReceiving(Consumer<Event> receiver) {
         if (receiving) {
             throw new IllegalStateException("A receção de eventos já foi iniciada.");
         }
@@ -229,8 +234,13 @@ public class BrokerConnection {
         }
     }
 
-    /** Fecha o socket e, consequentemente, os dois streams. Pode ser chamado mais de uma vez. */
-    public synchronized void close() {
+    /**
+     * Fecha o socket e, consequentemente, os dois streams. Pode ser chamado mais de uma vez e de qualquer
+     * thread (o shutdown hook, a recetora, o send): o socket.close() do Java já é seguro para isso.
+     * NÃO pode ser synchronized: se um send ficasse preso a escrever com o cadeado na mão, o close
+     * ficava à espera dele, e só o close o desbloquearia. Ficavam à espera um do outro (bloqueio).
+     */
+    public void close() {
         try {
             socket.close();
         } catch (IOException e) {
