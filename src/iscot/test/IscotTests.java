@@ -5,7 +5,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.net.Socket;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -24,7 +26,10 @@ import iscot.common.TemperatureSensorEvent;
 import iscot.enums.AirConditioningMode;
 import iscot.enums.Areas;
 import iscot.enums.Type;
+import iscot.server.ClientHandler;
 import iscot.server.Server;
+import iscot.server.Topic;
+import iscot.server.TopicManager;
 
 /**
  * IscotTests — verificação da hierarquia de eventos, sem janelas nem rede.
@@ -248,6 +253,134 @@ public class IscotTests {
                 "LivingRoom-SENSOR-10001", servidor.nextDeviceId(Areas.LivingRoom, Type.SENSOR));
 
         System.out.println();
+        System.out.println("=== 6. Tópicos: fila FIFO, wait/notifyAll e TopicManager (fase 6) ===");
+        try {
+            testarTopicos(servidor);
+        } catch (InterruptedException | IOException e) {
+            verificar("os testes dos tópicos correm sem erro", "sem erro", e.toString());
+        }
+
+        System.out.println();
         System.out.println("Resultado: " + passaram + " passaram, " + falharam + " falharam.");
+    }
+
+    /** Secção 6: o Topic (F13) e o TopicManager (F13). */
+    private static void testarTopicos(Server servidor) throws InterruptedException, IOException {
+        // 6.1 O TopicManager: um tópico por (canal, área), e o tópico certo para cada evento.
+        TopicManager manager = new TopicManager();
+        Topic salaLeituras = manager.getTopic(Type.SENSOR, Areas.LivingRoom);
+        verificar("o mesmo (canal, área) devolve o mesmo tópico", true,
+                salaLeituras == manager.getTopic(Type.SENSOR, Areas.LivingRoom));
+        verificar("outra área dá outro tópico", false,
+                salaLeituras == manager.getTopic(Type.SENSOR, Areas.Kitchen));
+        verificar("outro canal dá outro tópico", false,
+                salaLeituras == manager.getTopic(Type.DECIDER, Areas.LivingRoom));
+        verificar("uma leitura da sala vai para (SENSOR, LivingRoom)", "Topic(SENSOR, LivingRoom)",
+                manager.topicFor(new LightSensorEvent(Areas.LivingRoom, 150)).toString());
+        verificar("uma ordem da sala vai para (DECIDER, LivingRoom)", "Topic(DECIDER, LivingRoom)",
+                manager.topicFor(new AreaLightingOrderEvent(Areas.LivingRoom, true)).toString());
+        try {
+            new Topic(Type.ACTUATOR, Areas.WC);
+            verificar("um tópico com canal ACTUATOR é recusado", "IllegalArgumentException", "criou o tópico");
+        } catch (IllegalArgumentException esperado) {
+            verificar("um tópico com canal ACTUATOR é recusado", true, true);
+        }
+
+        // 6.2 FIFO: os eventos saem pela ordem em que entraram; ver a cabeça não a tira.
+        Topic ordens = new Topic(Type.DECIDER, Areas.LivingRoom);
+        Event acender = new AreaLightingOrderEvent(Areas.LivingRoom, true);
+        Event apagar = new AreaLightingOrderEvent(Areas.LivingRoom, false);
+        Event acenderOutraVez = new AreaLightingOrderEvent(Areas.LivingRoom, true);
+        ordens.publish(acender);
+        ordens.publish(apagar);
+        ordens.publish(acenderOutraVez);
+        verificar("FIFO: a cabeça é a 1.ª ordem publicada", acender, ordens.waitForHead());
+        verificar("ver a cabeça não a tira da fila", 3, ordens.size());
+        ordens.removeHead();
+        verificar("FIFO: a seguir vem a 2.ª", apagar, ordens.waitForHead());
+        ordens.removeHead();
+        verificar("FIFO: e depois a 3.ª", acenderOutraVez, ordens.waitForHead());
+        ordens.removeHead();
+        verificar("no fim a fila fica vazia", 0, ordens.size());
+
+        // 6.3 wait/notifyAll: com a fila vazia, o consumidor espera sem gastar CPU; publicar acorda-o.
+        final Topic jardim = new Topic(Type.SENSOR, Areas.Garden);
+        final Event[] recebido = {null};
+        Thread consumidor = new Thread(() -> {
+            try {
+                recebido[0] = jardim.waitForHead();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        consumidor.start();
+        Thread.sleep(300);
+        verificar("com a fila vazia, o consumidor fica em espera (WAITING)",
+                Thread.State.WAITING, consumidor.getState());
+        Event leitura = new GroundMoistureSensorEvent(Areas.Garden, 18);
+        jardim.publish(leitura);
+        consumidor.join(2000);
+        verificar("publicar acorda-o (notifyAll) e ele recebe o evento", leitura, recebido[0]);
+
+        // 6.4 Vários produtores ao mesmo tempo: nada se perde e a ordem de cada um mantém-se.
+        final Topic carga = new Topic(Type.SENSOR, Areas.LivingRoom);
+        Thread[] produtores = new Thread[10];
+        for (int i = 0; i < produtores.length; i++) {
+            final int n = i;
+            produtores[i] = new Thread(() -> {
+                for (int j = 0; j < 1000; j++) {
+                    carga.publish(new LightSensorEvent(Areas.LivingRoom, n * 1000 + j));
+                }
+            });
+            produtores[i].start();
+        }
+        for (Thread produtor : produtores) {
+            produtor.join();
+        }
+        verificar("10 threads × 1000 publicações ao mesmo tempo: nenhuma se perde", 10000, carga.size());
+        int[] ultimoDeCada = new int[10];
+        java.util.Arrays.fill(ultimoDeCada, -1);
+        boolean ordemMantida = true;
+        while (carga.size() > 0) {
+            int valor = (int) ((LightSensorEvent) carga.removeHead()).getLight();
+            int produtor = valor / 1000;
+            if (valor <= ultimoDeCada[produtor]) {
+                ordemMantida = false;
+            }
+            ultimoDeCada[produtor] = valor;
+        }
+        verificar("os eventos de cada produtor saem pela ordem em que ele os publicou", true, ordemMantida);
+
+        // 6.5 Subscritores: entrar, sair, e a cópia não muda quando alguém sai.
+        ClientHandler a = new ClientHandler(new Socket(), servidor);
+        ClientHandler b = new ClientHandler(new Socket(), servidor);
+        Topic cozinha = new Topic(Type.DECIDER, Areas.Kitchen);
+        cozinha.subscribe(a);
+        cozinha.subscribe(b);
+        cozinha.subscribe(a);
+        List<ClientHandler> fotografia = cozinha.subscribersSnapshot();
+        verificar("subscrever duas vezes não repete o subscritor", 2, fotografia.size());
+        cozinha.unsubscribe(a);
+        verificar("a cópia não muda quando alguém sai depois", 2, fotografia.size());
+        verificar("o tópico fica só com 1 subscritor", 1, cozinha.subscribersSnapshot().size());
+
+        // 6.6 Check-then-act: 10 threads pedem o MESMO tópico ao mesmo tempo e recebem o mesmo objeto.
+        final TopicManager partilhado = new TopicManager();
+        final Topic[] vistos = new Topic[10];
+        Thread[] pedidos = new Thread[10];
+        for (int i = 0; i < pedidos.length; i++) {
+            final int n = i;
+            pedidos[i] = new Thread(() -> vistos[n] = partilhado.getTopic(Type.SENSOR, Areas.BedRoom));
+            pedidos[i].start();
+        }
+        for (Thread pedido : pedidos) {
+            pedido.join();
+        }
+        boolean todosIguais = true;
+        for (Topic t : vistos) {
+            todosIguais = todosIguais && t == vistos[0];
+        }
+        verificar("10 threads pedem o mesmo tópico ao mesmo tempo: todas recebem o mesmo", true, todosIguais);
+        verificar("e só foi criado um tópico", 1, partilhado.count());
     }
 }
