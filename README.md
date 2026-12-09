@@ -26,8 +26,8 @@ Prazo interno do grupo: **tudo na `main` até seg 9 nov**, para estarmos prontos
 | **3** | Simular os eventos na GUI: eventos exemplo nos atuadores; eventos dos sensores na consola | por fazer |
 | 4 | Servidor e ligação inicial dos clientes | em curso: ver [docs/10](docs/10-fases-4-e-5.md) |
 | 5 | Troca de eventos por canais de objetos | a seguir: ver [docs/10](docs/10-fases-4-e-5.md) |
-| 6 | Troca simples: um sensor, um decisor, um atuador | depois |
-| 7 | `CountDownLatch` próprio na gestão das consultas | depois |
+| 6 | Troca simples: um sensor, um decisor, um atuador | a seguir: ver [docs/11](docs/11-fases-6-e-7.md) |
+| 7 | `CountDownLatch` próprio na gestão das consultas | a seguir: ver [docs/11](docs/11-fases-6-e-7.md) |
 | 8 | Extra: confirmação de execução pelos atuadores | depois |
 
 As nossas classes em `src/` são **esqueletos documentados**. Cada uma diz, no topo, quem a faz e em que ordem, e divide o trabalho em passos com a lógica sugerida, o porquê e a ligação às outras classes. **Por onde começar, o que entregar ao outro e o que fazer em conjunto: [docs/09-tarefas-e-git.md](docs/09-tarefas-e-git.md).**
@@ -89,6 +89,7 @@ IscoT-pcd/
 | [08-apresentacao-intermedia](docs/08-apresentacao-intermedia.md) | guião da apresentação, perguntas prováveis, plano B |
 | [09-tarefas-e-git](docs/09-tarefas-e-git.md) | **roteiro por etapas, entregas entre os dois, pontos conjuntos e passo a passo no GitHub** |
 | [10-fases-4-e-5](docs/10-fases-4-e-5.md) | **fases 4 e 5: o que o enunciado pede, quem faz o quê, entregas, conceitos e método** |
+| [11-fases-6-e-7](docs/11-fases-6-e-7.md) | **fases 6 e 7: tópicos, decisores e o nosso latch; o que falta da fase 5; divisão e conceitos** |
 
 ## Regras a não esquecer
 
