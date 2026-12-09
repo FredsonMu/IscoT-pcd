@@ -124,6 +124,9 @@ public class ClientHandler extends Thread {
     private Type type;
     private Areas area;
 
+    /** F14: o tópico que este cliente recebe (null para os sensores, que só publicam). */
+    private Topic subscribedTopic;
+
     /** Passo 1: corre na thread main do servidor, por isso só guarda o que recebe e não espera por nada. */
     public ClientHandler(Socket socket, Server server) {
         super("handler-" + socket.getPort());
@@ -147,8 +150,8 @@ public class ClientHandler extends Thread {
         } catch (ClassNotFoundException e) {
             System.out.println("[" + getName() + "] recebeu uma classe que o servidor não conhece: " + e.getMessage());
         } finally {
-            if (deviceId != null) {
-                server.removeClient(this);                // só estava na lista se foi aceite
+            if (subscribedTopic != null) {
+                subscribedTopic.unsubscribe(this);        // F14: deixa de receber os eventos do tópico
             }
             close();
         }
@@ -185,9 +188,31 @@ public class ClientHandler extends Thread {
         type = registration.getType();
         deviceId = server.nextDeviceId(area, type);       // synchronized: só uma thread de cada vez
         setName(deviceId);                                // a partir daqui, os logs mostram o id
-        server.addClient(this);                           // DEPOIS de preencher a ficha (ver getArea)
-        System.out.println("[" + deviceId + "] registado: " + registration);
+        subscribe();                                      // DEPOIS de preencher a ficha e os streams
+        System.out.println("[" + deviceId + "] registado: " + registration
+                + (subscribedTopic != null ? "; recebe " + subscribedTopic : ""));
         return true;
+    }
+
+    /**
+     * F14: a subscrição é automática, a partir do tipo e da área do registo (enunciado, secção 1: "os
+     * decisores consomem do tipo Sensor [...] e os atuadores apenas consomem eventos Highlevel"):
+     *   DECIDER  → o tópico das leituras da sua área  (SENSOR, área)
+     *   ACTUATOR → o tópico das ordens da sua área    (DECIDER, área)
+     *   SENSOR   → nenhum (só publica)
+     * O subscribe é synchronized no Topic, e o dispatcher lê os subscritores com o mesmo cadeado: por
+     * isso, quando o dispatcher vê este handler, já vê o out criado e a ficha preenchida.
+     */
+    private void subscribe() {
+        TopicManager topics = server.getTopicManager();
+        if (type == Type.DECIDER) {
+            subscribedTopic = topics.getTopic(Type.SENSOR, area);
+        } else if (type == Type.ACTUATOR) {
+            subscribedTopic = topics.getTopic(Type.DECIDER, area);
+        }
+        if (subscribedTopic != null) {
+            subscribedTopic.subscribe(this);
+        }
     }
 
     /** Os tipos de cliente do sistema. O DWC "pode ser ignorado" (professor): tratamo-lo como inexistente. */
@@ -215,14 +240,14 @@ public class ClientHandler extends Thread {
 
             // Passo 6: quem envia o quê. "os clientes sensores apenas publicam eventos do tipo Sensor,
             // os decisores [...] publicam do tipo Highlevel, e os atuadores apenas consomem".
-            if (type == Type.SENSOR && event instanceof SensorEvent) {
-                // Passo 7: ainda não há decisores para a receber (fase 6): só fica registada.
-                System.out.println("[" + deviceId + "] leitura: " + event);
-            } else if (type == Type.DECIDER && event instanceof HighLevelOrderEvent) {
-                // Passo 7 (TEMPORÁRIO): entrega aos atuadores da área da ordem.
-                int delivered = server.forwardToActuators((HighLevelOrderEvent) event);
-                System.out.println("[" + deviceId + "] ordem: " + event + "; entregue a "
-                        + delivered + " atuador(es)");
+            boolean allowed = (type == Type.SENSOR && event instanceof SensorEvent)
+                    || (type == Type.DECIDER && event instanceof HighLevelOrderEvent);
+            if (allowed) {
+                // F14: publica no tópico do evento, (tipo do evento, área do evento). Já não entrega
+                // diretamente: quem entrega é o TopicDispatcher desse tópico, pela ordem da fila.
+                Topic topic = server.getTopicManager().topicFor(event);
+                topic.publish(event);
+                System.out.println("[" + deviceId + "] publicou em " + topic + ": " + event);
             } else {
                 warn("um " + type + " não pode publicar " + event.getClass().getSimpleName());
             }
@@ -235,8 +260,10 @@ public class ClientHandler extends Thread {
     }
 
     /**
-     * Passo 8 (F12): envia um evento a ESTE cliente. É chamado pelas threads de OUTROS clientes (ex.: as
-     * dos decisores, no forwardToActuators), e várias podem chamá-lo ao mesmo tempo.
+     * Passo 8 (F12): envia um evento a ESTE cliente. Desde o F14 é chamado pelo TopicDispatcher do tópico
+     * que este cliente subscreve: como cada cliente subscreve UM tópico, hoje só UMA thread lhe escreve.
+     * O synchronized fica por precaução (se um cliente passar a subscrever mais de um tópico, passam a
+     * ser várias threads); não cria bloqueios, porque o close() deste handler não usa este cadeado.
      * synchronized: o cadeado é o DESTE handler, por isso só uma thread de cada vez escreve no seu out.
      * Sem ele, os bytes de dois objetos misturavam-se no fio e o cliente lia lixo.
      * Devolve false se a ligação já não existe: o erro fica neste cliente e não afeta quem envia.
@@ -251,19 +278,6 @@ public class ClientHandler extends Thread {
             System.out.println("[" + getName() + "] não foi possível enviar " + event + ": " + e.getMessage());
             return false;
         }
-    }
-
-    /** O tipo do cliente (do RegistrationEvent). Lido por outras threads: ver getArea. */
-    public Type getClientType() {
-        return type;
-    }
-
-    /**
-     * A área do cliente. É lida por OUTRAS threads (no forwardToActuators). É segura porque é escrita
-     * antes do addClient e lida depois do clientsSnapshot: os dois são synchronized no mesmo Server.
-     */
-    public Areas getArea() {
-        return area;
     }
 
     /** Fecha a ligação. Fechar o socket fecha também os streams. */

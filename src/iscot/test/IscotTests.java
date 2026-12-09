@@ -286,6 +286,16 @@ public class IscotTests {
             verificar("um tópico com canal ACTUATOR é recusado", true, true);
         }
 
+        // 6.1b F14: criar um tópico no TopicManager arranca o seu TopicDispatcher, e só um.
+        manager.getTopic(Type.SENSOR, Areas.LivingRoom);          // pedir outra vez não cria outro
+        int dispatchersDaSala = 0;
+        for (Thread th : Thread.getAllStackTraces().keySet()) {
+            if (th.getName().equals("dispatcher-SENSOR-LivingRoom") && th.isAlive()) {
+                dispatchersDaSala++;
+            }
+        }
+        verificar("criar o tópico arranca exatamente um dispatcher (F14)", 1, dispatchersDaSala);
+
         // 6.2 FIFO: os eventos saem pela ordem em que entraram; ver a cabeça não a tira.
         Topic ordens = new Topic(Type.DECIDER, Areas.LivingRoom);
         Event acender = new AreaLightingOrderEvent(Areas.LivingRoom, true);

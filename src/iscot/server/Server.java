@@ -4,10 +4,7 @@ import java.io.IOException;
 import java.net.BindException;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.util.ArrayList;
-import java.util.List;
 
-import iscot.common.HighLevelOrderEvent;
 
 import iscot.enums.Areas;
 import iscot.enums.Type;
@@ -94,10 +91,10 @@ public class Server {
     private int nextNumber = 1;
 
     /**
-     * Passo 5: os clientes registados e ainda ligados. Também é partilhado: os ClientHandler entram e
-     * saem ao mesmo tempo, cada um na sua thread. Só se mexe com o cadeado do Server (synchronized).
+     * F14 (fase 6): os tópicos. Substitui a lista de clientes da fase 5: quem recebe o quê passa a ser
+     * decidido pelos subscritores de cada tópico. O TopicManager protege-se a si próprio (synchronized).
      */
-    private final List<ClientHandler> clients = new ArrayList<>();
+    private final TopicManager topics = new TopicManager();
 
     public Server(int port) {
         this.port = port;
@@ -123,38 +120,9 @@ public class Server {
         return area + "-" + type + "-" + nextNumber++;
     }
 
-    /** Passo 5: um cliente entra na lista quando o seu registo é aceite. */
-    public synchronized void addClient(ClientHandler client) {
-        clients.add(client);
-    }
-
-    /** Passo 5: e sai quando a ligação acaba (no finally do ClientHandler). */
-    public synchronized void removeClient(ClientHandler client) {
-        clients.remove(client);
-    }
-
-    /**
-     * Passo 5: devolve uma CÓPIA da lista, feita com o cadeado. Quem a percorre já não precisa do
-     * cadeado: pode demorar (enviar pela rede) sem impedir os outros de entrar e sair da lista.
-     */
-    private synchronized List<ClientHandler> clientsSnapshot() {
-        return new ArrayList<>(clients);
-    }
-
-    /**
-     * Fase 5 (TEMPORÁRIO, até aos tópicos da fase 6): entrega uma ordem a todos os atuadores ligados
-     * da mesma área. Devolve a quantos a entregou. Corre na thread de quem envia a ordem (o decisor).
-     */
-    public int forwardToActuators(HighLevelOrderEvent order) {
-        int delivered = 0;
-        for (ClientHandler client : clientsSnapshot()) {          // percorre a cópia, sem cadeado
-            if (client.getClientType() == Type.ACTUATOR && client.getArea() == order.getArea()) {
-                if (client.send(order)) {
-                    delivered++;
-                }
-            }
-        }
-        return delivered;
+    /** F14: os tópicos do servidor, usados pelos ClientHandler para subscrever e publicar. */
+    public TopicManager getTopicManager() {
+        return topics;
     }
 
     /** Passo 1: lê o porto dos argumentos e arranca o servidor. */
