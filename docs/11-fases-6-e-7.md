@@ -4,19 +4,19 @@ O documento de trabalho das fases 6 e 7, no mesmo formato do [10-fases-4-e-5](10
 
 > **Regra deste documento: só o que o enunciado pede.** Cada tarefa aponta para a frase do enunciado (versão 4, 2 nov 2026) ou dos slides que a justifica. Onde o enunciado não é claro, a decisão fica marcada como **dúvida para o professor** (secção 10), e não se resolve a inventar.
 
-## 0. ⚠️ Antes de começar: fechar a fase 5
+## 0. Onde estamos (9 dez)
 
-As fases 6 e 7 assentam na fase 5. **Nada disto começa sem ela estar na `main` e testada.**
-
-| O que falta da fase 5 | Quem | Estado |
+| O quê | Quem | Estado |
 |---|---|---|
-| F11 e F12 (`ClientHandler`: eventos, entrega das ordens, `send` seguro) | Fredson | feito, na branch `feature/client-handler-eventos`: **falta o pull request entrar na `main`** (revisor: Celso) |
-| **C9** `BrokerConnection`: `send` `synchronized` (com `reset()`, como o do servidor) e **thread recetora** | **Celso** | **por fazer** |
-| **C10** os sensores **enviam**; os atuadores **recebem** e chamam o `aplicarOrdem` (saem as ordens simuladas do `main`) | **Celso** | **por fazer** |
-| **C11** `OrderTestClient`: regista-se como `DECIDER` e envia ordens de luz com pausas | **Celso** | **por fazer** |
-| **Ponto 1** (teste da fase 4, com as janelas) e **Ponto 2** (teste da fase 5) | os dois | **por fazer** |
+| Fase 4: F9, F10 (servidor) · C7, C8 (ligar e registar) | os dois | ✅ na `main` (PRs 14 a 18) |
+| Fase 5: F11, F12 (servidor) · C9, C10, C11 (enviar, receber, cliente de teste) | os dois | ✅ na `main` (PRs 19 e 20) |
+| Correção: sincronização só onde há recurso partilhado (`BrokerConnection`) | Fredson, revisto pelo Celso | ✅ na `main` (PR 21) |
+| **Ponto 1** (fase 4) e **Ponto 2** (fase 5), com as janelas no VS Code | os dois | ⬜ **se ainda não foram feitos, fazer antes do Ponto 3** |
+| **F13** `Topic` e `TopicManager` | Fredson | ✅ na `main` (PR 22) |
+| **F14** `TopicDispatcher`; o `ClientHandler` passa a publicar e a subscrever | Fredson | ⬜ a seguir |
+| **C12** decisor da luz; apagar o `OrderTestClient` | **Celso** | ⬜ **pode começar já** (ver a secção 5) |
 
-**Celso: o C9, o C10 e o C11 são a prioridade.** A thread recetora (C9) é usada por todos os decisores e atuadores das fases 6 e 7. Os passos estão nas notas da `BrokerConnection` e do `OrderTestClient`, e em [10-fases-4-e-5](10-fases-4-e-5.md), secção 5.
+**Celso: a tua próxima tarefa é o C12.** Não precisas de esperar pelo F14 para o escrever: usa a `BrokerConnection` que já tens (secção 5). Para o testar de ponta a ponta precisas do F14 na `main`.
 
 ## 1. O que o enunciado pede
 
@@ -74,17 +74,17 @@ A fase 6 resolve as três primeiras com **filas por tópico** e uma **thread por
 
 ## 4. Como tudo se liga
 
-**O que é um tópico (decisão do plano):** o par **(canal, área)**. O canal é **SENSOR** (as leituras) ou **ORDEM** (as ordens de alto nível). Ex.: (SENSOR, LivingRoom), (ORDEM, Garden).
+**O que é um tópico (decisão do plano):** o par **(canal, área)**. O canal é o **tipo dos eventos** publicados, o mesmo que `Event.getType()` devolve: **SENSOR** (as leituras) ou **DECIDER** (as ordens de alto nível). Ex.: (SENSOR, LivingRoom), (DECIDER, Garden).
 - Porquê assim: o registo só leva **tipo e área** (enunciado, 2.1). Com isso, o servidor sabe sozinho o que cada cliente subscreve, sem mensagens novas:
   - um **DECIDER** da sala subscreve **(SENSOR, LivingRoom)**;
-  - um **ACTUATOR** da sala subscreve **(ORDEM, LivingRoom)**;
+  - um **ACTUATOR** da sala subscreve **(DECIDER, LivingRoom)**;
   - um **SENSOR** não subscreve nada (só publica).
 - Consequência: todos os atuadores da sala recebem todas as ordens da sala, e cada aparelho ignora as que não são para si (a `Light` ignora uma ordem de ventilação). Ver a dúvida 1 da secção 10.
 
 ```text
  SENSOR de luz ──publica──► (SENSOR, LivingRoom): [320 lux][150 lux] ──dispatcher──► DECISOR da luz
                                                                                        │ decide (< 500 lux)
- DECISOR ───────publica──► (ORDEM, LivingRoom):   [acender]          ──dispatcher──► candeeiro, teto
+ DECISOR ───────publica──► (DECIDER, LivingRoom):   [acender]          ──dispatcher──► candeeiro, teto
                                                                          (fase 7: espera as 2 confirmações)
 ```
 
@@ -106,10 +106,23 @@ Mantém-se a divisão: **o Fredson faz o servidor (`iscot.server`), o Celso faz 
 
 | # | Branch | Classe | O que faz | Pronta quando |
 |---|---|---|---|---|
-| F13 | `feature/topicos` | `Topic` | fila FIFO de eventos + lista de subscritores. É um **monitor**: `publish` acrescenta e faz `notifyAll`; quem espera pela cabeça faz `wait()` **dentro de um `while`** enquanto a fila está vazia | publicar acorda quem espera; a fila mantém a ordem |
-| F13 | `feature/topicos` | `TopicManager` | um tópico por (canal, área), criado quando é preciso; `subscribe`, `unsubscribe`, `publish` | dois handlers a pedir o mesmo tópico ao mesmo tempo recebem **o mesmo** (check-then-act → `synchronized`) |
+| F13 ✅ | `feature/topicos` (PR 22) | `Topic` | fila FIFO de eventos + lista de subscritores. É um **monitor**: `publish` acrescenta e faz `notifyAll`; quem espera pela cabeça faz `wait()` **dentro de um `while`** enquanto a fila está vazia | publicar acorda quem espera; a fila mantém a ordem |
+| F13 ✅ | `feature/topicos` (PR 22) | `TopicManager` | um `HashMap` "CANAL-ÁREA" → `Topic`, criado quando é preciso; `topicFor(evento)` dá o tópico de um evento | dois handlers a pedir o mesmo tópico ao mesmo tempo recebem **o mesmo** (check-then-act → `synchronized`) |
 | F14 | `feature/dispatcher` | `TopicDispatcher` | **uma thread por tópico**: espera pela cabeça, envia-a a uma **cópia** dos subscritores (sem cadeado na mão), tira-a e passa à seguinte | os eventos chegam **pela ordem** em que foram publicados |
 | F14 | `feature/dispatcher` | `ClientHandler` e `Server` | ao registar, subscrever o tópico certo; publicar em vez de entregar; ao sair, deixar de subscrever (`finally`); **sai** o `forwardToActuators` e a lista de clientes | Ponto 3 (secção 6) |
+
+### O que o F13 já tem (está na `main`)
+
+| Classe | Método | O que faz |
+|---|---|---|
+| `Topic` | `publish(evento)` | põe no fim da fila e faz `notifyAll` (produtor) |
+| `Topic` | `waitForHead()` | espera com `wait()` num `while` enquanto a fila está vazia; devolve a cabeça **sem a tirar** (consumidor) |
+| `Topic` | `removeHead()` | tira a cabeça: na fase 6 logo a seguir a entregar; na fase 7, depois das confirmações |
+| `Topic` | `subscribe` / `unsubscribe` / `subscribersSnapshot()` | quem recebe; a cópia serve para enviar sem o cadeado na mão |
+| `TopicManager` | `getTopic(canal, área)` | procura no `HashMap`; se não existir, cria. `synchronized`, porque é um check-then-act |
+| `TopicManager` | `topicFor(evento)` | o tópico de um evento: (`getType()`, `getArea()`) |
+
+Testado no `IscotTests` (secção 6, 86 verificações): FIFO, espera com a fila vazia, 10 threads × 1000 publicações sem perdas e 10 threads a pedir o mesmo tópico (todas recebem o mesmo).
 
 ### Fase 6 · Celso: decisores
 
@@ -118,6 +131,14 @@ Mantém-se a divisão: **o Fredson faz o servidor (`iscot.server`), o Celso faz 
 | C12 | `feature/decisor-luz` | decisor da luz (nome a combinar, ex.: `LightingDecider`) | regista-se como `DECIDER` da sua área; recebe as leituras (thread recetora); se a luz estiver **abaixo de 500 lux**, envia "acender", senão "apagar" (slides) | com 1 sensor, 1 decisor e 1 lâmpada: baixar o slider acende a lâmpada |
 | C12 | `feature/decisor-luz` | `OrderTestClient` | **apagar** (era temporário) | — |
 | C13 | `feature/decisores` | os outros 3 decisores | ventilação (humidade do ar), rega (humidade do solo) e temperatura (ar condicionado), conforme os exemplos de 1.2 | cada automação de 1.2 funciona |
+
+**O C12 em concreto (Celso).** É um aparelho como os outros, mas sem janela, e usa só o que já existe:
+1. `BrokerConnection.connect(endereço, porto, área, Type.DECIDER)`: liga-se e regista-se como decisor da sua área (com o F14, o servidor inscreve-o logo no tópico das leituras dessa área).
+2. `connection.startReceiving(evento -> ...)`: a thread recetora entrega-lhe as leituras.
+3. No callback: se for uma `LightSensorEvent`, decide com o limiar dos slides (`getLight() < 500` → acender; senão → apagar) e faz `connection.send(new AreaLightingOrderEvent(área, acender))`.
+4. Sugestão: enviar só quando a decisão **muda** (de acender para apagar ou ao contrário), para não encher a fila das ordens com ordens iguais.
+5. O `send` é chamado só pela thread recetora, por isso não precisa de cadeado (é a regra do PR 21: sincronização só onde há recurso partilhado).
+6. Apagar o `OrderTestClient` e a configuração "10 Cliente de teste" do VS Code, que eram temporários.
 
 ### Fase 7 · os dois: o latch e as confirmações
 
@@ -152,9 +173,9 @@ flowchart TD
 
 | Contrato | Proposta | Porque importa |
 |---|---|---|
-| O que é um tópico | (canal, área); canal = SENSOR ou ORDEM | o registo só leva tipo e área |
-| Quem subscreve o quê | DECIDER → (SENSOR, a sua área); ACTUATOR → (ORDEM, a sua área); SENSOR → nada | automático no registo |
-| Em que tópico se publica | `SensorEvent` → (SENSOR, área do evento); `HighLevelOrderEvent` → (ORDEM, área do evento) | o mesmo polimorfismo da fase 5 |
+| O que é um tópico | (canal, área); canal = SENSOR ou DECIDER (o `getType()` do evento) | o registo só leva tipo e área |
+| Quem subscreve o quê | DECIDER → (SENSOR, a sua área); ACTUATOR → (DECIDER, a sua área); SENSOR → nada | automático no registo |
+| Em que tópico se publica | `SensorEvent` → (SENSOR, área do evento); `HighLevelOrderEvent` → (DECIDER, área do evento) | o mesmo polimorfismo da fase 5 |
 | Confirmação de consumo | classe, campos e quando se envia (dúvida 2) | o C14 e o F16 dependem disto |
 | Tempo limite do latch | um valor numa constante (o plano propõe 5 s) | o enunciado fala de um tempo de espera pré-definido |
 | O limiar do decisor da luz | 500 lux (slides) | o exemplo do professor |
@@ -162,11 +183,11 @@ flowchart TD
 
 Registar o que ficou combinado em [03-decisoes](03-decisoes.md).
 
-### Etapa B · Fase 6 (até sáb 6 dez, com o fecho da fase 5)
+### Etapa B · Fase 6 (até qua 10 dez)
 
 | Fredson | Celso |
 |---|---|
-| F13 `Topic` e `TopicManager` | C12 decisor da luz; apagar o `OrderTestClient` |
+| F13 `Topic` e `TopicManager` ✅ | C12 decisor da luz; apagar o `OrderTestClient` |
 | F14 `TopicDispatcher`; o `ClientHandler` publica e subscreve → **ENTREGA H** | → **ENTREGA I** |
 
 ### Ponto 3 · Juntos, teste da fase 6
@@ -178,7 +199,7 @@ Registar o que ficou combinado em [03-decisoes](03-decisoes.md).
 - [ ] Fechar a lâmpada a meio: o servidor continua.
 - [ ] **Cada um explica a parte do outro** (o Celso o `Topic` e o dispatcher; o Fredson o decisor).
 
-### Etapa C · Fase 7 (até qua 10 dez)
+### Etapa C · Fase 7 (até sex 12 dez)
 
 | Fredson | Celso |
 |---|---|
@@ -187,7 +208,7 @@ Registar o que ficou combinado em [03-decisoes](03-decisoes.md).
 | F16 latch no dispatcher e `countdown` no `ClientHandler` → **ENTREGA J** | C13 os outros 3 decisores |
 | | C14 confirmação de consumo; C15 testes do latch → **ENTREGA K** |
 
-### Ponto 4 · Juntos, teste da fase 7
+### Ponto 4 · Juntos, teste da fase 7 (até sáb 13 dez; entrega no Moodle a 14 dez, 09:00)
 
 - [ ] O cenário dos slides: sensor de luz, decisor e **duas** lâmpadas da sala. A ordem só sai da fila quando as **duas** confirmarem (ver na consola do servidor: latch 2 → 1 → 0).
 - [ ] **Fechar uma lâmpada a meio:** o tópico **avança ao fim do tempo limite**, não fica parado para sempre.
@@ -226,7 +247,8 @@ Continua a regra: **uma entrega só conta quando o pull request está na `main` 
 | Uma thread por tópico | `TopicDispatcher` | cada tópico avança ao seu ritmo: uma lâmpada lenta da sala não atrasa o jardim |
 | *Head-of-line blocking* | um tópico | dentro do **mesmo** tópico, um subscritor lento atrasa os eventos seguintes; é o preço da ordem FIFO, e o tempo limite limita-o |
 | Não enviar com o cadeado na mão | dispatcher | percorrer uma **cópia** dos subscritores, como na fase 5 |
-| Deadlock | dispatcher, `Topic`, `send` | nunca segurar dois cadeados ao mesmo tempo, ou segurá-los sempre pela mesma ordem |
+| Deadlock | dispatcher, `Topic`, `send` | nunca segurar dois cadeados ao mesmo tempo, ou segurá-los sempre pela mesma ordem; nunca ficar à espera de rede com um cadeado que outra thread precisa para nos desbloquear (o caso do `close()` do PR 21) |
+| Sincronização só no recurso partilhado | servidor sim, cliente não | aula 04: *"A coordenação é sempre feita no recurso partilhado!"*. No servidor, o contador, a lista e o `out` de cada cliente são partilhados; em cada aparelho, cada coisa é usada por uma só thread |
 
 Para estudar: Oracle Java Tutorials, *Concurrency* (secções *Guarded Blocks* e *Synchronization*); a documentação de `Object.wait` e `Object.notifyAll`.
 
