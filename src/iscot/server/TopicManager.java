@@ -30,6 +30,10 @@ public class TopicManager {
      * É um CHECK-THEN-ACT ("se não existe, cria"): tem de ser synchronized. Sem cadeado, duas threads
      * podiam ver as duas "não existe" e criar DOIS tópicos para o mesmo tema; os eventos publicados
      * num nunca chegavam aos subscritores do outro.
+     *
+     * F14: quando cria um tópico, arranca também o seu TopicDispatcher (uma thread por tópico). Fica
+     * dentro do mesmo cadeado, por isso cada tópico tem exatamente UM dispatcher. O start() é rápido
+     * (não espera por nada), por isso não prende o cadeado.
      */
     public synchronized Topic getTopic(Type channel, Areas area) {
         String key = channel + "-" + area;
@@ -37,6 +41,7 @@ public class TopicManager {
         if (topic == null) {
             topic = new Topic(channel, area);     // act
             topics.put(key, topic);
+            new TopicDispatcher(topic).start();   // F14: cada tópico tem a sua thread de entrega
         }
         return topic;
     }
