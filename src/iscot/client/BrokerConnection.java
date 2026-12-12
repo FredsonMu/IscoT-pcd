@@ -11,6 +11,7 @@ import java.net.UnknownHostException;
 import java.util.function.Consumer;
 
 import iscot.common.Event;
+import iscot.common.ConsumptionConfirmation;
 import iscot.common.RegistrationEvent;
 import iscot.enums.Areas;
 import iscot.enums.Type;
@@ -219,6 +220,7 @@ public class BrokerConnection {
                 Object received = in.readObject();
                 if (received instanceof Event) {
                     receiver.accept((Event) received);
+                    confirmConsumption();
                 } else {
                     System.err.println("O servidor enviou um objeto que não é um Event: " + received);
                 }
@@ -234,6 +236,23 @@ public class BrokerConnection {
         }
     }
 
+
+    /**
+     * Phase 7: confirm consumption only after the callback has processed the received event.
+     * This message is not an Event and does not enter a topic: ClientHandler uses it to count down
+     * the latch for the event it just delivered. The receiver and callback use the same thread, so
+     * this client has no concurrent writer here.
+     */
+    private void confirmConsumption() {
+        try {
+            out.writeObject(new ConsumptionConfirmation());
+            out.flush();
+            out.reset();
+        } catch (IOException e) {
+            System.err.println("Connection to the server failed while confirming consumption: " + e.getMessage());
+            close();
+        }
+    }
     /**
      * Fecha o socket e, consequentemente, os dois streams. Pode ser chamado mais de uma vez e de qualquer
      * thread (o shutdown hook, a recetora, o send): o socket.close() do Java já é seguro para isso.
