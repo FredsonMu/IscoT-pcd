@@ -27,71 +27,14 @@ import iscot.enums.AirConditioningMode;
 import iscot.enums.Areas;
 import iscot.enums.Type;
 import iscot.server.ClientHandler;
+import iscot.server.ModifiedCountdownLatch;
 import iscot.server.Server;
 import iscot.server.Topic;
 import iscot.server.TopicManager;
 
 /**
- * IscotTests — verificação da hierarquia de eventos, sem janelas nem rede.
- *
- * ==================================================================================
- * PLANO
- *   Tarefa:        F7 · feature/testes-eventos · FREDSON, 7.ª CLASSE A FAZER
- *   Revisor:       Celso
- *   Fase:          2 (criação da hierarquia de eventos)
- *   Etapa:         3 (seg 9 nov). Corrida em conjunto no Ponto 2.
- *   Precisa de:    ENTREGAS A e B do Celso (C1 a C4). Os passos 1 e 2 podem começar logo com os
- *                  eventos-modelo.
- * ==================================================================================
- *
- * PARA QUE SERVE
- *   Mostra numa só execução toda a hierarquia a funcionar, ao contrário das janelas. Regra do grupo:
- *   quem escreve o teste não escreveu a classe.
- *
- * PASSOS (por esta ordem)
- *
- *   Passo 1 · Criar a ferramenta de verificação
- *     Lógica sugerida: um método auxiliar que compara o esperado com o obtido, escreve OK ou FALHOU e
- *       conta falhas.
- *     Porquê: todos os passos seguintes o usam, e a saída fica boa para mostrar na apresentação.
- *
- *   Passo 2 · Verificar o formato do texto
- *     Lógica sugerida: criar cada um dos 9 eventos e comparar com o texto das notas da sua classe.
- *     Porquê: os dois formatos dos slides são os mais importantes. Se falhar, avisar o Celso.
- *     Liga-se a: todos os eventos; Event, Passo 4.
- *
- *   Passo 3 · Verificar o tipo
- *     Lógica sugerida: 4 leituras dizem SENSOR, 4 ordens dizem DECIDER; o RegistrationEvent diz o tipo
- *       que recebeu.
- *     Liga-se a: SensorEvent, HighLevelOrderEvent, RegistrationEvent.
- *
- *   Passo 4 · Verificar a hierarquia e a área
- *     Lógica sugerida: guardar os eventos numa coleção de Event, percorrê-la e testar com instanceof.
- *     Porquê: percorrer sem saber a classe concreta é polimorfismo; é uma boa resposta na apresentação.
- *     Liga-se a: Event, SensorEvent, HighLevelOrderEvent.
- *
- *   Passo 5 · Verificar a serialização
- *     Lógica sugerida: escrever cada evento num stream de objetos em memória, voltar a lê-lo e comparar
- *       o texto.
- *     Porquê: prepara a fase 5 sem precisar de rede.
- *     Liga-se a: Event, Passo 1.
- *
- *   Passo 6 · Resumo
- *     Escrever quantas verificações passaram e falharam. "09 Testes" fica todo OK.
- *
- * CONCEITOS DA UC A USAR
- *   Polimorfismo; instanceof; streams de objetos.
- *
- * OPÇÕES PARA COMEÇAR (escolher e saber dizer porquê)
- *   Como organizar os testes:
- *     A) Um main que escreve OK ou FALHOU. Corre sem configurar nada. [sugestão]
- *     B) JUnit, que já vem no Eclipse. Melhores relatórios, mas exige alterar o Build Path.
- *   Como comparar os textos:
- *     A) O método auxiliar do Passo 1. [sugestão]
- *     B) A palavra-chave assert. Atenção: vem desligada por defeito e exige a opção -ea.
- *
- * NA APRESENTAÇÃO
- *   É a prova da fase 2: lançar "09 Testes" e mostrar a consola.
+ * Testes do IscoT, sem janelas nem rede: eventos, ids únicos, tópicos e ModifiedCountdownLatch.
+ * Escreve OK ou FALHOU por verificação e um resumo no fim.
  */
 public class IscotTests {
 
@@ -99,10 +42,7 @@ public class IscotTests {
     private static int passaram = 0;
     private static int falharam = 0;
 
-    /**
-     * Passo 1: compara o valor esperado com o obtido, escreve OK ou FALHOU e conta o resultado.
-     * Em caso de falha, mostra os dois valores, para se ver logo a diferença.
-     */
+    /** Compara o esperado com o obtido, escreve OK ou FALHOU e conta o resultado. */
     private static void verificar(String descricao, Object esperado, Object obtido) {
         if (Objects.equals(esperado, obtido)) {
             passaram++;
@@ -115,10 +55,7 @@ public class IscotTests {
         }
     }
 
-    /**
-     * Passo 5: escreve o objeto num stream de objetos, em memória, e volta a lê-lo.
-     * É o que vai acontecer na fase 5, mas com um socket no lugar dos bytes em memória.
-     */
+    /** Escreve o objeto num stream de objetos em memória e volta a lê-lo. */
     private static Object idaEVolta(Object objeto) throws IOException, ClassNotFoundException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
@@ -219,7 +156,7 @@ public class IscotTests {
         }
 
         System.out.println();
-        System.out.println("=== 5. Ids únicos com várias threads ao mesmo tempo (Server, fase 4) ===");
+        System.out.println("=== 5. Ids únicos com várias threads ao mesmo tempo (Server) ===");
         // 10 threads pedem 1000 ids cada uma, todas ao mesmo tempo, ao mesmo Server.
         // Sem o synchronized em nextDeviceId, o "nextNumber++" de duas threads pode intercalar-se
         // (ler, somar, escrever) e dar o mesmo número duas vezes: é uma race condition.
@@ -253,7 +190,7 @@ public class IscotTests {
                 "LivingRoom-SENSOR-10001", servidor.nextDeviceId(Areas.LivingRoom, Type.SENSOR));
 
         System.out.println();
-        System.out.println("=== 6. Tópicos: fila FIFO, wait/notifyAll e TopicManager (fase 6) ===");
+        System.out.println("=== 6. Tópicos: fila FIFO, wait/notifyAll e TopicManager ===");
         try {
             testarTopicos(servidor);
         } catch (InterruptedException | IOException e) {
@@ -261,10 +198,19 @@ public class IscotTests {
         }
 
         System.out.println();
+        System.out.println("=== 7. ModifiedCountdownLatch: contagem e tempo limite ===");
+        try {
+            testarLatch();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            verificar("os testes do latch não são interrompidos", "sem interrupção", e.toString());
+        }
+
+        System.out.println();
         System.out.println("Resultado: " + passaram + " passaram, " + falharam + " falharam.");
     }
 
-    /** Secção 6: o Topic (F13) e o TopicManager (F13). */
+    /** Secção 6: Topic e TopicManager. */
     private static void testarTopicos(Server servidor) throws InterruptedException, IOException {
         // 6.1 O TopicManager: um tópico por (canal, área), e o tópico certo para cada evento.
         TopicManager manager = new TopicManager();
@@ -286,7 +232,7 @@ public class IscotTests {
             verificar("um tópico com canal ACTUATOR é recusado", true, true);
         }
 
-        // 6.1b F14: criar um tópico no TopicManager arranca o seu TopicDispatcher, e só um.
+        // 6.1b Criar um tópico no TopicManager arranca o seu TopicDispatcher, e só um.
         manager.getTopic(Type.SENSOR, Areas.LivingRoom);          // pedir outra vez não cria outro
         int dispatchersDaSala = 0;
         for (Thread th : Thread.getAllStackTraces().keySet()) {
@@ -294,7 +240,7 @@ public class IscotTests {
                 dispatchersDaSala++;
             }
         }
-        verificar("criar o tópico arranca exatamente um dispatcher (F14)", 1, dispatchersDaSala);
+        verificar("criar o tópico arranca exatamente um dispatcher", 1, dispatchersDaSala);
 
         // 6.2 FIFO: os eventos saem pela ordem em que entraram; ver a cabeça não a tira.
         Topic ordens = new Topic(Type.DECIDER, Areas.LivingRoom);
@@ -392,5 +338,45 @@ public class IscotTests {
         }
         verificar("10 threads pedem o mesmo tópico ao mesmo tempo: todas recebem o mesmo", true, todosIguais);
         verificar("e só foi criado um tópico", 1, partilhado.count());
+    }
+
+    /** Secção 7: o latch abre ao chegar a zero e deixa de esperar no tempo limite. */
+    private static void testarLatch() throws InterruptedException {
+        ModifiedCountdownLatch latch = new ModifiedCountdownLatch(2);
+        boolean[] terminou = {false};
+        Thread espera = new Thread(() -> {
+            try {
+                latch.await(2000);
+                terminou[0] = true;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        espera.start();
+
+        Thread.sleep(100);
+        verificar("o await espera enquanto faltam confirmações", Thread.State.TIMED_WAITING,
+                espera.getState());
+        latch.countdown();
+        Thread.sleep(100);
+        verificar("uma confirmação ainda não abre o latch", true, espera.isAlive());
+        latch.countdown();
+        espera.join(1000);
+        verificar("duas confirmações abrem o latch", false, espera.isAlive());
+        verificar("o await volta quando o contador chega a zero", true, terminou[0]);
+
+        ModifiedCountdownLatch comTimeout = new ModifiedCountdownLatch(1);
+        long inicio = System.currentTimeMillis();
+        comTimeout.await(200);
+        long demorou = System.currentTimeMillis() - inicio;
+        verificar("o await respeita o tempo limite", true, demorou >= 180 && demorou < 1000);
+
+        ModifiedCountdownLatch jaAberto = new ModifiedCountdownLatch(1);
+        jaAberto.countdown();
+        jaAberto.countdown();
+        long inicioAberto = System.currentTimeMillis();
+        jaAberto.await(1000);
+        verificar("countdown extra não fecha um latch já aberto", true,
+                System.currentTimeMillis() - inicioAberto < 100);
     }
 }
