@@ -4,9 +4,11 @@ Projeto de Programação Concorrente e Distribuída (ISCTE, 2026/27). Grupo: Fre
 
 Sensores, decisores e atuadores ligam-se apenas ao servidor IscoT. Os sensores publicam leituras,
 os decisores consomem as leituras da sua área e publicam ordens, e os atuadores consomem as ordens
-da sua área. Cada par (tipo de evento, área) é um tópico com fila FIFO; o servidor só retira um
-evento da fila depois de todos os subscritores confirmarem o consumo, ou ao fim de 5 segundos
-(`ModifiedCountdownLatch`).
+da sua área. Cada par (tipo de evento, área) é um tópico com fila FIFO. No servidor só há uma thread por
+cliente (`ClientHandler`): quem publica nunca espera; o `ClientHandler` de cada consumidor envia o
+evento da cabeça ao seu cliente, recebe a confirmação, desce o `ModifiedCountdownLatch` desse
+evento e espera pelos outros consumidores, com um prazo comum de 5 segundos. O primeiro a sair
+da espera remove o evento da fila.
 
 ## Requisitos
 
@@ -47,6 +49,6 @@ src/iscot/
 ├── client/gui/   ícones e SensorControl (código base)
 ├── client/       sensores, atuadores, decisores, BrokerConnection e ActionHistory
 ├── common/       hierarquia de eventos e ConsumptionConfirmation
-├── server/       Server, ClientHandler, Topic, TopicManager, TopicDispatcher, ModifiedCountdownLatch
+├── server/       Server, ClientHandler, Topic, TopicManager, ModifiedCountdownLatch
 └── test/         IscotTests
 ```
