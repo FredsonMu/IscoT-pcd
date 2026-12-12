@@ -19,6 +19,12 @@ import iscot.common.Event;
  */
 public class TopicDispatcher extends Thread {
 
+    /**
+     * F16: o "tempo de espera pré-definido" do enunciado (secção 1), em milissegundos: quanto tempo,
+     * no máximo, se espera pelas confirmações de um evento antes de o tirar da fila.
+     */
+    public static final int CONFIRMATION_TIMEOUT_MS = 5000;
+
     private final Topic topic;
 
     public TopicDispatcher(Topic topic) {
@@ -28,8 +34,12 @@ public class TopicDispatcher extends Thread {
     }
 
     /**
-     * O ciclo: esperar pela cabeça, entregá-la a todos os subscritores, tirá-la, e repetir.
-     * Fase 6: a cabeça sai logo a seguir a ser entregue. Fase 7: só sai depois das confirmações (latch).
+     * O ciclo: esperar pela cabeça, entregá-la a todos os subscritores, esperar as confirmações de
+     * consumo (fase 7), tirá-la, e repetir.
+     *
+     * F16. Enunciado, 2.2: "O consumo do evento por cada cliente deve ser registado pelo servidor, com o
+     * auxílio de um CountDownLatch. Só após todos os clientes terem consultado o evento é que o servidor
+     * disponibilizará o próximo evento do tópico." E secção 1: "ou após um tempo de espera pré-definido".
      */
     @Override
     public void run() {
@@ -37,15 +47,31 @@ public class TopicDispatcher extends Thread {
             while (true) {
                 Event head = topic.waitForHead();                          // dorme se a fila está vazia
                 List<ClientHandler> subscribers = topic.subscribersSnapshot();  // fotografia, sem cadeado
+
+                // F16: um latch novo por evento (uso único), à espera de uma confirmação por subscritor
+                ModifiedCountdownLatch latch = new ModifiedCountdownLatch(subscribers.size());
                 int delivered = 0;
                 for (ClientHandler subscriber : subscribers) {
+                    subscriber.expectConfirmation(latch);                  // ANTES do send
                     if (subscriber.send(head)) {                           // o send synchronized do F12
                         delivered++;
+                    } else {
+                        subscriber.confirmConsumption();                   // não recebeu: não há que esperar por ele
                     }
                 }
-                topic.removeHead();                                        // fase 6: sai logo
-                System.out.println("[" + getName() + "] " + head + "; entregue a "
-                        + delivered + " subscritor(es)");
+
+                long start = System.currentTimeMillis();
+                latch.await(CONFIRMATION_TIMEOUT_MS);                      // todos confirmaram, ou acabou o tempo
+                long waited = System.currentTimeMillis() - start;
+                for (ClientHandler subscriber : subscribers) {
+                    subscriber.cancelConfirmation(latch);                  // quem não confirmou já não conta
+                }
+
+                topic.removeHead();                                        // fase 7: só agora sai da fila
+                System.out.println("[" + getName() + "] " + head + "; entregue a " + delivered
+                        + " subscritor(es); " + (waited >= CONFIRMATION_TIMEOUT_MS
+                                ? "acabou o tempo limite (" + CONFIRMATION_TIMEOUT_MS + " ms)"
+                                : "confirmado em " + waited + " ms"));
             }
         } catch (InterruptedException e) {
             // pediram a esta thread para parar: sai do ciclo e termina

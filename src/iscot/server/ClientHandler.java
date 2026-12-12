@@ -6,6 +6,7 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
 
+import iscot.common.ConsumptionConfirmation;
 import iscot.common.Event;
 import iscot.common.HighLevelOrderEvent;
 import iscot.common.RegistrationEvent;
@@ -127,6 +128,13 @@ public class ClientHandler extends Thread {
     /** F14: o tópico que este cliente recebe (null para os sensores, que só publicam). */
     private Topic subscribedTopic;
 
+    /**
+     * F16: o latch do evento que este cliente ainda tem de confirmar (null se não deve nada).
+     * Escrito pelo TopicDispatcher (expectConfirmation) e lido por esta thread quando chega a
+     * confirmação: duas threads, por isso só se mexe com o cadeado deste handler.
+     */
+    private ModifiedCountdownLatch pendingConfirmation;
+
     /** Passo 1: corre na thread main do servidor, por isso só guarda o que recebe e não espera por nada. */
     public ClientHandler(Socket socket, Server server) {
         super("handler-" + socket.getPort());
@@ -153,6 +161,7 @@ public class ClientHandler extends Thread {
             if (subscribedTopic != null) {
                 subscribedTopic.unsubscribe(this);        // F14: deixa de receber os eventos do tópico
             }
+            confirmConsumption();                         // F16: se devia uma confirmação, desconta-a já
             close();
         }
     }
@@ -232,6 +241,15 @@ public class ClientHandler extends Thread {
     private void handleEvents() throws IOException, ClassNotFoundException {
         while (true) {
             Object received = in.readObject();            // Passo 5: bloqueia só esta thread
+            if (received instanceof ConsumptionConfirmation) {
+                // F16: o cliente consumiu o evento que o dispatcher lhe entregou: desce o latch desse evento
+                if (confirmConsumption()) {
+                    System.out.println("[" + deviceId + "] confirmou o consumo");
+                } else {
+                    warn("confirmação sem evento por confirmar (fora de tempo ou repetida)");
+                }
+                continue;
+            }
             if (!(received instanceof Event)) {
                 warn("recebeu algo que não é um evento: " + received);
                 continue;
@@ -277,6 +295,44 @@ public class ClientHandler extends Thread {
         } catch (IOException e) {
             System.out.println("[" + getName() + "] não foi possível enviar " + event + ": " + e.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * F16: o TopicDispatcher avisa que vai entregar um evento a este cliente e que a confirmação dele
+     * deve descer este latch. Chamado ANTES do send, para a confirmação nunca chegar antes do aviso.
+     */
+    public synchronized void expectConfirmation(ModifiedCountdownLatch latch) {
+        pendingConfirmation = latch;
+    }
+
+    /**
+     * F16: conta a confirmação deste cliente, UMA vez: tira o latch pendente (com o cadeado) e faz
+     * countdown() nele (já sem o cadeado). Devolve false se não havia nada por confirmar.
+     * Chamado em três casos: chegou a ConsumptionConfirmation (esta thread); o send falhou (o
+     * dispatcher); o cliente desligou-se (o finally do run). Como o latch é tirado ao contar, a mesma
+     * entrega nunca é contada duas vezes.
+     */
+    public boolean confirmConsumption() {
+        ModifiedCountdownLatch latch;
+        synchronized (this) {
+            latch = pendingConfirmation;
+            pendingConfirmation = null;
+        }
+        if (latch == null) {
+            return false;
+        }
+        latch.countdown();                                // fora do cadeado do handler: um cadeado de cada vez
+        return true;
+    }
+
+    /**
+     * F16: o tempo limite acabou sem a confirmação deste cliente. Esquece-a, para uma confirmação
+     * atrasada não descer o latch do evento seguinte. Só apaga se ainda for o latch desse evento.
+     */
+    public synchronized void cancelConfirmation(ModifiedCountdownLatch latch) {
+        if (pendingConfirmation == latch) {
+            pendingConfirmation = null;
         }
     }
 
