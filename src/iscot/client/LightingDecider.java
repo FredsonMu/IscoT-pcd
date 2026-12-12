@@ -8,6 +8,8 @@ import iscot.enums.Type;
 
 /**
  * Decisor da iluminação: transforma leituras de luz em ordens para as lâmpadas da mesma área.
+ *
+ * Os slides definem 500 lux como limiar: abaixo desse valor liga a iluminação; a partir dele desliga-a.
  */
 public class LightingDecider {
 
