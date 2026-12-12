@@ -12,7 +12,8 @@ local.properties
 # IntelliJ / VS Code, se alguem usar
 .idea/
 *.iml
-.vscode/
+.vscode/*
+!.vscode/launch.json
 
 # Sistema operativo
 .DS_Store

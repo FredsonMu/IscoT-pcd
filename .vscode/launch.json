@@ -1,0 +1,164 @@
+// Configurações de execução para o VS Code (as mesmas da pasta launch/ do Eclipse). Arrancar primeiro o 00 Servidor.
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "00 Servidor",
+      "request": "launch",
+      "mainClass": "iscot.server.Server",
+      "args": "8080",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "01 Sensor luz LivingRoom",
+      "request": "launch",
+      "mainClass": "iscot.client.LightSensor",
+      "args": "localhost 8080 LivingRoom",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "02 Sensor temperatura LivingRoom",
+      "request": "launch",
+      "mainClass": "iscot.client.TemperatureSensor",
+      "args": "localhost 8080 LivingRoom",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "03 Sensor humidade ar LivingRoom",
+      "request": "launch",
+      "mainClass": "iscot.client.HumiditySensor",
+      "args": "localhost 8080 LivingRoom",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "04 Sensor humidade solo Garden",
+      "request": "launch",
+      "mainClass": "iscot.client.GroundMoistureSensor",
+      "args": "localhost 8080 Garden",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "05 Lampada LivingRoom (candeeiro)",
+      "request": "launch",
+      "mainClass": "iscot.client.Light",
+      "args": "localhost 8080 LivingRoom",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "05 Lampada LivingRoom (teto)",
+      "request": "launch",
+      "mainClass": "iscot.client.Light",
+      "args": "localhost 8080 LivingRoom",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "05 Lampada Kitchen",
+      "request": "launch",
+      "mainClass": "iscot.client.Light",
+      "args": "localhost 8080 Kitchen",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "06 Ventilador LivingRoom",
+      "request": "launch",
+      "mainClass": "iscot.client.Ventilator",
+      "args": "localhost 8080 LivingRoom",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "07 Ar condicionado LivingRoom",
+      "request": "launch",
+      "mainClass": "iscot.client.AirConditioner",
+      "args": "localhost 8080 LivingRoom",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "08 Rega Garden",
+      "request": "launch",
+      "mainClass": "iscot.client.Irrigation",
+      "args": "localhost 8080 Garden",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "09 Testes",
+      "request": "launch",
+      "mainClass": "iscot.test.IscotTests",
+      "args": "",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "10 Decisor luz LivingRoom",
+      "request": "launch",
+      "mainClass": "iscot.client.LightingDecider",
+      "args": "localhost 8080 LivingRoom",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "11 Decisor ventilacao LivingRoom",
+      "request": "launch",
+      "mainClass": "iscot.client.VentilationDecider",
+      "args": "localhost 8080 LivingRoom",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "12 Decisor temperatura LivingRoom",
+      "request": "launch",
+      "mainClass": "iscot.client.TemperatureDecider",
+      "args": "localhost 8080 LivingRoom",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "13 Decisor rega Garden",
+      "request": "launch",
+      "mainClass": "iscot.client.IrrigationDecider",
+      "args": "localhost 8080 Garden",
+      "console": "integratedTerminal"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Demo · cenário dos slides (lâmpadas, sensor de luz, decisor)",
+      "configurations": [
+        "05 Lampada LivingRoom (candeeiro)",
+        "05 Lampada LivingRoom (teto)",
+        "01 Sensor luz LivingRoom",
+        "10 Decisor luz LivingRoom"
+      ]
+    },
+    {
+      "name": "Demo · todos os atuadores",
+      "configurations": [
+        "05 Lampada LivingRoom (candeeiro)",
+        "05 Lampada LivingRoom (teto)",
+        "06 Ventilador LivingRoom",
+        "07 Ar condicionado LivingRoom",
+        "08 Rega Garden"
+      ]
+    },
+    {
+      "name": "Demo · os quatro decisores",
+      "configurations": [
+        "10 Decisor luz LivingRoom",
+        "11 Decisor ventilacao LivingRoom",
+        "12 Decisor temperatura LivingRoom",
+        "13 Decisor rega Garden"
+      ]
+    }
+  ]
+}

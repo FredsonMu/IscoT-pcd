@@ -1,6 +1,6 @@
 # IscoT · message broker para domótica
 
-Projeto de Programação Concorrente e Distribuída (ISCTE, 2026/27). Grupo: Fredson e Celso.
+Projeto de Programação Concorrente e Distribuída (ISCTE, 2026/27). Grupo: Fredson Munguambe (111825) e Celso Mourinho (111914).
 
 Sensores, decisores e atuadores ligam-se apenas ao servidor IscoT. Os sensores publicam leituras,
 os decisores consomem as leituras da sua área e publicam ordens, e os atuadores consomem as ordens
@@ -12,12 +12,12 @@ da espera remove o evento da fila.
 
 ## Requisitos
 
-JDK 8 ou superior e Eclipse. Sem bibliotecas externas.
+JDK 8 ou superior, e Eclipse ou VS Code (com o Extension Pack for Java). Sem bibliotecas externas.
 
 ## Correr
 
-As configurações estão em `launch/` (Eclipse: Run › Run Configurations). Arrancar primeiro o
-servidor. Cada cliente recebe 3 argumentos: `endereço porto área`. Áreas: `Kitchen`, `WC`,
+As configurações estão em `launch/` (Eclipse: Run › Run Configurations) e em `.vscode/launch.json`
+(VS Code: Run and Debug, Ctrl+Shift+D). Arrancar primeiro o servidor. Cada cliente recebe 3 argumentos: `endereço porto área`. Áreas: `Kitchen`, `WC`,
 `LivingRoom`, `BedRoom`, `Garden`.
 
 | Configuração | Classe | Argumentos |
