@@ -26,7 +26,7 @@ public class VentilationDecider {
     }
 
     private void start() {
-        connection.startReceiving(this::handleEvent);
+        connection.receiveUntilClosed(this::handleEvent);   // a main fica aqui até a ligação acabar
     }
 
     private void handleEvent(Event event) {

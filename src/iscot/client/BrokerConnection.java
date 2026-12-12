@@ -213,7 +213,21 @@ public class BrokerConnection {
         receiverThread.start();
     }
 
-    /** Ciclo bloqueante da thread recetora. Não corre na main nem na thread do Swing. */
+    /**
+     * Para os decisores, que não têm janela: recebe na thread de quem chama (a main) até a ligação
+     * acabar. Com o startReceiving, a recetora é daemon e nada segura o programa vivo, por isso um
+     * decisor terminava logo depois de se registar. Aqui a main fica bloqueada no mesmo ciclo de
+     * receção (e, portanto, também confirma o consumo de cada evento).
+     */
+    public void receiveUntilClosed(Consumer<Event> receiver) {
+        if (receiving) {
+            throw new IllegalStateException("A receção de eventos já foi iniciada.");
+        }
+        receiving = true;
+        receiveEvents(receiver);
+    }
+
+    /** Ciclo bloqueante de receção: corre na recetora (atuadores) ou na main (decisores). */
     private void receiveEvents(Consumer<Event> receiver) {
         try {
             while (!socket.isClosed()) {

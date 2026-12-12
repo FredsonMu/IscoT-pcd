@@ -26,7 +26,7 @@ public class LightingDecider {
 
     /** Começa a receber leituras de luminosidade. */
     private void start() {
-        connection.startReceiving(this::handleEvent);
+        connection.receiveUntilClosed(this::handleEvent);   // a main fica aqui até a ligação acabar
     }
 
     /** Envia uma ordem apenas quando a decisão de iluminação muda. */
