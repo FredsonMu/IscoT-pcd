@@ -27,6 +27,7 @@ import iscot.enums.AirConditioningMode;
 import iscot.enums.Areas;
 import iscot.enums.Type;
 import iscot.server.ClientHandler;
+import iscot.server.ModifiedCountdownLatch;
 import iscot.server.Server;
 import iscot.server.Topic;
 import iscot.server.TopicManager;
@@ -261,6 +262,15 @@ public class IscotTests {
         }
 
         System.out.println();
+        System.out.println("=== 7. ModifiedCountdownLatch: contagem e tempo limite (fase 7) ===");
+        try {
+            testarLatch();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            verificar("os testes do latch não são interrompidos", "sem interrupção", e.toString());
+        }
+
+        System.out.println();
         System.out.println("Resultado: " + passaram + " passaram, " + falharam + " falharam.");
     }
 
@@ -332,7 +342,7 @@ public class IscotTests {
         consumidor.join(2000);
         verificar("publicar acorda-o (notifyAll) e ele recebe o evento", leitura, recebido[0]);
 
-        // 6.4 Vários produtores ao mesmo tempo: nada se perde e a ordem de cada um mantém-se.
+        // 6.4 / C15 Vários produtores ao mesmo tempo: nada se perde e a ordem de cada um mantém-se.
         final Topic carga = new Topic(Type.SENSOR, Areas.LivingRoom);
         Thread[] produtores = new Thread[10];
         for (int i = 0; i < produtores.length; i++) {
@@ -392,5 +402,45 @@ public class IscotTests {
         }
         verificar("10 threads pedem o mesmo tópico ao mesmo tempo: todas recebem o mesmo", true, todosIguais);
         verificar("e só foi criado um tópico", 1, partilhado.count());
+    }
+
+    /** Secção 7 / C15: o latch abre ao chegar a zero e deixa de esperar no tempo limite. */
+    private static void testarLatch() throws InterruptedException {
+        ModifiedCountdownLatch latch = new ModifiedCountdownLatch(2);
+        boolean[] terminou = {false};
+        Thread espera = new Thread(() -> {
+            try {
+                latch.await(2000);
+                terminou[0] = true;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        espera.start();
+
+        Thread.sleep(100);
+        verificar("o await espera enquanto faltam confirmações", Thread.State.TIMED_WAITING,
+                espera.getState());
+        latch.countdown();
+        Thread.sleep(100);
+        verificar("uma confirmação ainda não abre o latch", true, espera.isAlive());
+        latch.countdown();
+        espera.join(1000);
+        verificar("duas confirmações abrem o latch", false, espera.isAlive());
+        verificar("o await volta quando o contador chega a zero", true, terminou[0]);
+
+        ModifiedCountdownLatch comTimeout = new ModifiedCountdownLatch(1);
+        long inicio = System.currentTimeMillis();
+        comTimeout.await(200);
+        long demorou = System.currentTimeMillis() - inicio;
+        verificar("o await respeita o tempo limite", true, demorou >= 180 && demorou < 1000);
+
+        ModifiedCountdownLatch jaAberto = new ModifiedCountdownLatch(1);
+        jaAberto.countdown();
+        jaAberto.countdown();
+        long inicioAberto = System.currentTimeMillis();
+        jaAberto.await(1000);
+        verificar("countdown extra não fecha um latch já aberto", true,
+                System.currentTimeMillis() - inicioAberto < 100);
     }
 }
