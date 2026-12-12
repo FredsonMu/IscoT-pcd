@@ -24,9 +24,9 @@ public class LightingDecider {
         this.area = area;
     }
 
-    /** Começa a receber leituras de luminosidade. */
+    /** Recebe na main até a ligação acabar: o decisor não tem janela que mantenha o programa vivo. */
     private void start() {
-        connection.receiveUntilClosed(this::handleEvent);   // a main fica aqui até a ligação acabar
+        connection.receiveUntilClosed(this::handleEvent);
     }
 
     /** Envia uma ordem apenas quando a decisão de iluminação muda. */

@@ -26,7 +26,7 @@ public class IrrigationDecider {
     }
 
     private void start() {
-        connection.receiveUntilClosed(this::handleEvent);   // a main fica aqui até a ligação acabar
+        connection.receiveUntilClosed(this::handleEvent);
     }
 
     private void handleEvent(Event event) {
