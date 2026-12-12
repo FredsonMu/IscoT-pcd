@@ -7,7 +7,7 @@ import iscot.common.Event;
 import iscot.enums.Areas;
 import iscot.enums.Type;
 
-/** Os tópicos do servidor, um por par (canal, área). Cada tópico tem o seu TopicDispatcher. */
+/** Os tópicos do servidor, um por par (canal, área). */
 public class TopicManager {
 
     private final Map<String, Topic> topics = new HashMap<>();
@@ -19,7 +19,6 @@ public class TopicManager {
         if (topic == null) {
             topic = new Topic(channel, area);
             topics.put(key, topic);
-            new TopicDispatcher(topic).start();
         }
         return topic;
     }

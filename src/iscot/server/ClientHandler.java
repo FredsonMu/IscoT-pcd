@@ -15,8 +15,9 @@ import iscot.enums.Areas;
 import iscot.enums.Type;
 
 /**
- * Thread dedicada a um cliente: recebe o registo, subscreve o tópico que o cliente consome,
- * publica os eventos que ele envia e conta as suas confirmações de consumo.
+ * Thread dedicada a um cliente. É a única thread do servidor que fala com ele: recebe o registo e
+ * os eventos que ele publica e, se for consumidor, envia-lhe os eventos do seu tópico, lê a
+ * confirmação de cada um e espera pelos outros consumidores no latch desse evento.
  */
 public class ClientHandler extends Thread {
 
@@ -30,7 +31,7 @@ public class ClientHandler extends Thread {
     private Areas area;
     private Topic subscribedTopic;
 
-    /** Latch do evento que este cliente ainda tem de confirmar (null se nenhum). */
+    /** Latch do evento enviado a este cliente e ainda não confirmado (null se nenhum). */
     private ModifiedCountdownLatch pendingConfirmation;
 
     public ClientHandler(Socket socket, Server server) {
@@ -46,18 +47,26 @@ public class ClientHandler extends Thread {
             if (!register()) {
                 return;
             }
-            handleEvents();
+            if (subscribedTopic == null) {
+                receivePublications();       // sensor: só publica
+            } else {
+                consumeEvents();             // atuador e decisor: consomem o seu tópico
+            }
         } catch (EOFException e) {
             System.out.println("[" + getName() + "] o cliente desligou-se");
         } catch (IOException e) {
             System.out.println("[" + getName() + "] a ligação caiu: " + e.getMessage());
         } catch (ClassNotFoundException e) {
             System.out.println("[" + getName() + "] recebeu uma classe que o servidor não conhece: " + e.getMessage());
+        } catch (InterruptedException e) {
+            System.out.println("[" + getName() + "] interrompido");
         } finally {
             if (subscribedTopic != null) {
                 subscribedTopic.unsubscribe(this);
             }
-            confirmConsumption();   // se devia uma confirmação, o dispatcher não espera por ela
+            if (pendingConfirmation != null) {
+                pendingConfirmation.countdown();   // os outros consumidores não esperam por ele
+            }
             close();
         }
     }
@@ -112,32 +121,74 @@ public class ClientHandler extends Thread {
         System.out.println("[" + getName() + "] registo recusado: " + reason);
     }
 
-    private void handleEvents() throws IOException, ClassNotFoundException {
+    /** Sensor: lê e publica, sem nunca esperar pelo consumo do que publicou. */
+    private void receivePublications() throws IOException, ClassNotFoundException {
+        while (true) {
+            handleReceived(in.readObject());
+        }
+    }
+
+    /**
+     * Consumidor: espera pelo próximo evento do seu tópico, envia-o ao cliente, lê a confirmação,
+     * desce o latch e espera pelos outros consumidores (até ao prazo comum) antes de passar ao seguinte.
+     */
+    private void consumeEvents() throws IOException, ClassNotFoundException, InterruptedException {
+        Event last = null;
+        while (true) {
+            Topic.Delivery delivery = subscribedTopic.waitForNext(this, last);
+            last = delivery.event;
+            pendingConfirmation = delivery.latch;
+            send(delivery.event);
+            readUntilConfirmation();
+            pendingConfirmation = null;
+            delivery.latch.countdown();
+            System.out.println("[" + deviceId + "] confirmou o consumo de " + delivery.event);
+            delivery.latch.await(delivery.remainingMs());
+            if (subscribedTopic.finish(delivery.event)) {
+                boolean allConfirmed = System.currentTimeMillis() < delivery.deadline;
+                System.out.println("[" + subscribedTopic + "] " + delivery.event + " saiu da fila: "
+                        + (allConfirmed ? "todos confirmaram" : "acabou o tempo limite"));
+            }
+        }
+    }
+
+    /**
+     * Lê o que o cliente envia até chegar a confirmação. Um decisor envia antes dela as ordens que
+     * decidiu, que são publicadas logo.
+     */
+    private void readUntilConfirmation() throws IOException, ClassNotFoundException {
         while (true) {
             Object received = in.readObject();
             if (received instanceof ConsumptionConfirmation) {
-                if (confirmConsumption()) {
-                    System.out.println("[" + deviceId + "] confirmou o consumo");
-                } else {
-                    warn("confirmação sem evento por confirmar (fora de tempo ou repetida)");
-                }
-                continue;
+                return;
             }
-            if (!(received instanceof Event)) {
-                warn("recebeu algo que não é um evento: " + received);
-                continue;
-            }
-            Event event = (Event) received;
-            // Sensores só publicam leituras e decisores só publicam ordens; atuadores não publicam.
-            boolean allowed = (type == Type.SENSOR && event instanceof SensorEvent)
-                    || (type == Type.DECIDER && event instanceof HighLevelOrderEvent);
-            if (allowed) {
-                Topic topic = server.getTopicManager().topicFor(event);
-                topic.publish(event);
-                System.out.println("[" + deviceId + "] publicou em " + topic + ": " + event);
-            } else {
-                warn("um " + type + " não pode publicar " + event.getClass().getSimpleName());
-            }
+            handleReceived(received);
+        }
+    }
+
+    /** Trata um objeto que não é uma confirmação: publica-o, se este cliente o puder publicar. */
+    private void handleReceived(Object received) {
+        if (received instanceof ConsumptionConfirmation) {
+            warn("confirmação sem evento por confirmar");
+            return;
+        }
+        if (!(received instanceof Event)) {
+            warn("recebeu algo que não é um evento: " + received);
+            return;
+        }
+        Event event = (Event) received;
+        // Sensores só publicam leituras e decisores só publicam ordens; atuadores não publicam.
+        boolean allowed = (type == Type.SENSOR && event instanceof SensorEvent)
+                || (type == Type.DECIDER && event instanceof HighLevelOrderEvent);
+        if (!allowed) {
+            warn("um " + type + " não pode publicar " + event.getClass().getSimpleName());
+            return;
+        }
+        Topic topic = server.getTopicManager().topicFor(event);
+        if (topic.publish(event)) {
+            System.out.println("[" + deviceId + "] publicou em " + topic + ": " + event);
+        } else {
+            System.out.println("[" + deviceId + "] " + event + " descartado: " + topic + " não tem subscritores");
         }
     }
 
@@ -145,41 +196,11 @@ public class ClientHandler extends Thread {
         System.out.println("[" + deviceId + "] aviso: " + message + " (ignorado)");
     }
 
-    /** Envia um evento a este cliente. Synchronized: uma thread de cada vez no stream. */
-    public synchronized boolean send(Event event) {
-        try {
-            out.writeObject(event);
-            out.reset();
-            out.flush();
-            return true;
-        } catch (IOException e) {
-            System.out.println("[" + getName() + "] não foi possível enviar " + event + ": " + e.getMessage());
-            return false;
-        }
-    }
-
-    public synchronized void expectConfirmation(ModifiedCountdownLatch latch) {
-        pendingConfirmation = latch;
-    }
-
-    /** Desce o latch pendente, se houver. O countdown é feito fora do cadeado deste handler. */
-    public boolean confirmConsumption() {
-        ModifiedCountdownLatch latch;
-        synchronized (this) {
-            latch = pendingConfirmation;
-            pendingConfirmation = null;
-        }
-        if (latch == null) {
-            return false;
-        }
-        latch.countdown();
-        return true;
-    }
-
-    public synchronized void cancelConfirmation(ModifiedCountdownLatch latch) {
-        if (pendingConfirmation == latch) {
-            pendingConfirmation = null;
-        }
+    /** Só esta thread escreve para o seu cliente. */
+    private void send(Event event) throws IOException {
+        out.writeObject(event);
+        out.reset();
+        out.flush();
     }
 
     private void close() {

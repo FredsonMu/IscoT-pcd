@@ -10,16 +10,50 @@ import iscot.enums.Type;
 
 /**
  * Um tópico: a fila FIFO dos seus eventos e os seus subscritores. É um monitor partilhado pelos
- * ClientHandler (produtores) e pelo TopicDispatcher do tópico (consumidor).
+ * ClientHandler de quem publica (produtores) e de quem subscreve (consumidores).
+ *
+ * O evento à cabeça é entregue aos subscritores que existiam quando lá chegou. Para ele há um só
+ * latch e um só prazo, partilhados por todos esses consumidores; o primeiro a sair do await remove-o.
  */
 public class Topic {
 
+    public static final int CONFIRMATION_TIMEOUT_MS = 5000;
+
+    /** O que um consumidor recebe do tópico: o evento, o latch desse evento e o prazo comum. */
+    public static final class Delivery {
+        public final Event event;
+        public final ModifiedCountdownLatch latch;
+        public final long deadline;
+
+        private Delivery(Event event, ModifiedCountdownLatch latch, long deadline) {
+            this.event = event;
+            this.latch = latch;
+            this.deadline = deadline;
+        }
+
+        /** Tempo que falta até ao prazo comum (0 se já passou). */
+        public int remainingMs() {
+            return (int) Math.max(0, deadline - System.currentTimeMillis());
+        }
+    }
+
     private final Type channel;
     private final Areas area;
+    private final int confirmationTimeoutMs;
     private final LinkedList<Event> events = new LinkedList<>();
     private final List<ClientHandler> subscribers = new ArrayList<>();
 
+    // Estado do evento à cabeça, criado pelo primeiro consumidor que o vê.
+    private Event headEvent;
+    private ModifiedCountdownLatch headLatch;
+    private long headDeadline;
+    private final List<ClientHandler> notYetTaken = new ArrayList<>();
+
     public Topic(Type channel, Areas area) {
+        this(channel, area, CONFIRMATION_TIMEOUT_MS);
+    }
+
+    public Topic(Type channel, Areas area, int confirmationTimeoutMs) {
         if (channel != Type.SENSOR && channel != Type.DECIDER) {
             throw new IllegalArgumentException("O canal tem de ser SENSOR ou DECIDER: " + channel);
         }
@@ -28,28 +62,59 @@ public class Topic {
         }
         this.channel = channel;
         this.area = area;
+        this.confirmationTimeoutMs = confirmationTimeoutMs;
     }
 
-    public synchronized void publish(Event event) {
+    /**
+     * Põe o evento no fim da fila. Quem publica nunca espera pelo consumo. Sem subscritores, o
+     * evento é descartado: não há ninguém de quem esperar confirmação.
+     */
+    public synchronized boolean publish(Event event) {
+        if (subscribers.isEmpty()) {
+            return false;
+        }
         events.add(event);
         notifyAll();
+        return true;
     }
 
-    /** Espera que haja um evento e devolve a cabeça da fila, sem a remover. */
-    public synchronized Event waitForHead() throws InterruptedException {
-        while (events.isEmpty()) {
+    /**
+     * Espera que à cabeça esteja um evento para este consumidor, diferente do último que consumiu,
+     * e devolve-o com o latch e o prazo desse evento.
+     */
+    public synchronized Delivery waitForNext(ClientHandler consumer, Event lastConsumed)
+            throws InterruptedException {
+        while (events.isEmpty() || events.getFirst() == lastConsumed || !isFor(consumer)) {
             wait();
         }
-        return events.getFirst();
+        notYetTaken.remove(consumer);
+        return new Delivery(headEvent, headLatch, headDeadline);
     }
 
-    /** Remove a cabeça, depois de consumida. A fila não tem limite, por isso não há quem acordar. */
-    public synchronized Event removeHead() {
-        return events.removeFirst();
+    /** Prepara o estado da cabeça, se ainda não existir, e diz se o consumidor faz parte dela. */
+    private boolean isFor(ClientHandler consumer) {
+        Event first = events.getFirst();
+        if (headEvent != first) {
+            headEvent = first;
+            notYetTaken.clear();
+            notYetTaken.addAll(subscribers);
+            headLatch = new ModifiedCountdownLatch(notYetTaken.size());
+            headDeadline = System.currentTimeMillis() + confirmationTimeoutMs;
+        }
+        return notYetTaken.contains(consumer);
     }
 
-    public synchronized int size() {
-        return events.size();
+    /**
+     * Remove o evento da cabeça, se ainda lá estiver. Chamado por cada consumidor depois do await:
+     * só o primeiro remove e acorda os outros para o evento seguinte.
+     */
+    public synchronized boolean finish(Event event) {
+        if (events.isEmpty() || events.getFirst() != event) {
+            return false;
+        }
+        events.removeFirst();
+        notifyAll();
+        return true;
     }
 
     public synchronized void subscribe(ClientHandler client) {
@@ -58,13 +123,27 @@ public class Topic {
         }
     }
 
+    /**
+     * Retira o subscritor. Se ele ainda devia receber o evento à cabeça, já não vai receber: o latch
+     * desse evento desce por ele. Sem subscritores, os eventos em fila são descartados.
+     */
     public synchronized void unsubscribe(ClientHandler client) {
         subscribers.remove(client);
+        if (notYetTaken.remove(client)) {
+            headLatch.countdown();
+        }
+        if (subscribers.isEmpty()) {
+            events.clear();
+        }
+        notifyAll();
     }
 
-    /** Cópia da lista, para o dispatcher enviar sem ter o cadeado do tópico. */
-    public synchronized List<ClientHandler> subscribersSnapshot() {
-        return new ArrayList<>(subscribers);
+    public synchronized int size() {
+        return events.size();
+    }
+
+    public synchronized int subscriberCount() {
+        return subscribers.size();
     }
 
     public Type getChannel() {
