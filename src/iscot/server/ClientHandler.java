@@ -1,10 +1,13 @@
 package iscot.server;
 
 import java.io.EOFException;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 
 import iscot.common.ConsumptionConfirmation;
 import iscot.common.Event;
@@ -20,6 +23,9 @@ import iscot.enums.Type;
  * confirmação de cada um e espera pelos outros consumidores no latch desse evento.
  */
 public class ClientHandler extends Thread {
+
+    /** De quanto em quanto tempo se verifica o prazo enquanto se espera uma confirmação. */
+    private static final int DEADLINE_CHECK_MS = 200;
 
     private final Socket socket;
     private final Server server;
@@ -75,7 +81,47 @@ public class ClientHandler extends Thread {
     private void openStreams() throws IOException {
         out = new ObjectOutputStream(socket.getOutputStream());
         out.flush();
-        in = new ObjectInputStream(socket.getInputStream());
+        in = new ObjectInputStream(new DeadlineInput(socket.getInputStream()));
+    }
+
+    /**
+     * Quando a leitura do socket excede o tempo, remove o evento fora de prazo e volta a ler. O
+     * ObjectInputStream não vê a interrupção, por isso o stream não se estraga.
+     */
+    private final class DeadlineInput extends FilterInputStream {
+
+        DeadlineInput(InputStream source) {
+            super(source);
+        }
+
+        @Override
+        public int read() throws IOException {
+            while (true) {
+                try {
+                    return super.read();
+                } catch (SocketTimeoutException e) {
+                    expireOverdueEvent();
+                }
+            }
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            while (true) {
+                try {
+                    return super.read(buffer, offset, length);
+                } catch (SocketTimeoutException e) {
+                    expireOverdueEvent();
+                }
+            }
+        }
+    }
+
+    private void expireOverdueEvent() {
+        Event expired = subscribedTopic.expireHead();
+        if (expired != null) {
+            System.out.println("[" + subscribedTopic + "] " + expired + " saiu da fila: acabou o tempo limite");
+        }
     }
 
     private boolean register() throws IOException, ClassNotFoundException {
@@ -157,9 +203,11 @@ public class ClientHandler extends Thread {
      * decidiu, que são publicadas logo.
      */
     private void readUntilConfirmation() throws IOException, ClassNotFoundException {
+        socket.setSoTimeout(DEADLINE_CHECK_MS);
         while (true) {
             Object received = in.readObject();
             if (received instanceof ConsumptionConfirmation) {
+                socket.setSoTimeout(0);
                 return;
             }
             handleReceived(received);

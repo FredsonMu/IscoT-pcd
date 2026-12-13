@@ -91,8 +91,14 @@ public class Topic {
         return new Delivery(headEvent, headLatch, headDeadline);
     }
 
-    /** Prepara o estado da cabeça, se ainda não existir, e diz se o consumidor faz parte dela. */
+    /** Diz se o consumidor faz parte dos destinatários do evento à cabeça. */
     private boolean isFor(ClientHandler consumer) {
+        prepareHead();
+        return notYetTaken.contains(consumer);
+    }
+
+    /** Cria o latch e o prazo do evento à cabeça, se ainda não existirem. */
+    private void prepareHead() {
         Event first = events.getFirst();
         if (headEvent != first) {
             headEvent = first;
@@ -101,7 +107,23 @@ public class Topic {
             headLatch = new ModifiedCountdownLatch(notYetTaken.size());
             headDeadline = System.currentTimeMillis() + confirmationTimeoutMs;
         }
-        return notYetTaken.contains(consumer);
+    }
+
+    /**
+     * Remove o evento da cabeça se o seu prazo já passou e devolve-o (ou null). Chamado por um
+     * handler que ainda espera uma confirmação: o prazo cumpre-se mesmo que ninguém confirme.
+     */
+    public synchronized Event expireHead() {
+        if (events.isEmpty()) {
+            return null;
+        }
+        prepareHead();
+        if (System.currentTimeMillis() < headDeadline) {
+            return null;
+        }
+        Event expired = events.removeFirst();
+        notifyAll();
+        return expired;
     }
 
     /**
