@@ -42,6 +42,26 @@ public class BrokerConnection {
         }
     }
 
+    /**
+     * Liga-se com o tipo lido dos argumentos do main (IP PORTO ÁREA TIPO). Um tipo que não existe ou
+     * que não é o desta aplicação não chega a ligar; DWC segue para o servidor, que o recusa.
+     */
+    public static BrokerConnection connect(String address, String portText, Areas area, String typeText,
+            Type deviceType) {
+        final Type type;
+        try {
+            type = Type.valueOf(typeText);
+        } catch (IllegalArgumentException e) {
+            System.err.println("O tipo \"" + typeText + "\" não existe. Tipos: SENSOR, DECIDER, ACTUATOR.");
+            return null;
+        }
+        if (type != deviceType && type != Type.DWC) {
+            System.err.println("Esta aplicação é um " + deviceType + ": não se pode registar como " + type + ".");
+            return null;
+        }
+        return connect(address, portText, area, type);
+    }
+
     /** Liga-se e regista o cliente. Devolve null, com uma mensagem de erro, se não conseguir. */
     public static BrokerConnection connect(String address, String portText, Areas area, Type type) {
         final int port;

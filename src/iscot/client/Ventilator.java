@@ -63,12 +63,12 @@ public class Ventilator {
 	 * @throws ClassNotFoundException
 	 */
 	public static void main(String[] args) throws NumberFormatException, UnknownHostException, IOException, InterruptedException, ClassNotFoundException {
-		if(args.length!=3) {
+		if(args.length!=4) {
 			System.err.println("Invalid arguments!");
 		}
 		else {
 			Areas area=Areas.valueOf(args[2]);
-			BrokerConnection connection = BrokerConnection.connect(args[0], args[1], area, Type.ACTUATOR);
+			BrokerConnection connection = BrokerConnection.connect(args[0], args[1], area, args[3], Type.ACTUATOR);
 			if (connection == null) {
 				return;
 			}
